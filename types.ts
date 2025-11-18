@@ -1,4 +1,5 @@
 
+
 export type SentimentType = 'Positive' | 'Neutral' | 'Negative' | 'Mixed';
 
 export interface CardData {
@@ -10,6 +11,7 @@ export interface CardData {
   sentiment: string; // Changed from Sentiment enum
   emoji: string; // Added emoji
   media?: string[];
+  lane?: string; // For Service Blueprint mapping
 }
 
 export interface StageData {
@@ -31,6 +33,7 @@ export interface CardConfig {
   showSentiment: boolean;
   showTouchpoints: boolean;
   showMedia: boolean;
+  showBlueprintLane: boolean;
 }
 
 export type AiActionType = 'insight' | 'enhance' | 'compare';

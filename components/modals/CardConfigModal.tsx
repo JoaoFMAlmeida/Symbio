@@ -11,8 +11,6 @@ interface CardConfigModalProps {
   journeyTitle: string;
 }
 
-const InfoIcon = () => <svg xmlns="http://www.w3.org/2000/svg" className="h-5 w-5 text-blue-500 mr-3" viewBox="0 0 20 20" fill="currentColor"><path fillRule="evenodd" d="M18 10a8 8 0 11-16 0 8 8 0 0116 0zm-7-4a1 1 0 11-2 0 1 1 0 012 0zM9 9a1 1 0 000 2v3a1 1 0 001 1h1a1 1 0 100-2v-3a1 1 0 00-1-1H9z" clipRule="evenodd" /></svg>;
-
 const ToggleSwitch: React.FC<{ label: string; enabled: boolean; setEnabled: (enabled: boolean) => void; description: string; }> = ({ label, enabled, setEnabled, description }) => (
   <div className="flex items-center justify-between py-3 border-b border-gray-200 dark:border-gray-700 last:border-b-0">
     <div>
@@ -83,15 +81,12 @@ const CardConfigModal: React.FC<CardConfigModalProps> = ({ isOpen, onClose, conf
           enabled={currentConfig.showMedia}
           setEnabled={(e) => setCurrentConfig(prev => ({ ...prev, showMedia: e }))}
         />
-        <div className="pt-4">
-            <div className="bg-blue-50 dark:bg-blue-900/30 p-4 rounded-lg flex items-start">
-                <InfoIcon/>
-                <div>
-                    <h4 className="font-semibold text-blue-800 dark:text-blue-200">Dica:</h4>
-                    <p className="text-sm text-blue-700 dark:text-blue-300">As alterações são aplicadas mediatamente a todos os cards da jornada.</p>
-                </div>
-            </div>
-        </div>
+         <ToggleSwitch
+          label="Tipo de Ação (Blueprint)"
+          description="Exibe a categoria do card para o blueprint"
+          enabled={currentConfig.showBlueprintLane}
+          setEnabled={(e) => setCurrentConfig(prev => ({ ...prev, showBlueprintLane: e }))}
+        />
       </div>
     </Modal>
   );

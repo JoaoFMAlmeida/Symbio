@@ -14,8 +14,10 @@ interface EditCardModalProps {
 }
 
 const XIcon = () => <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" className="h-3 w-3"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg>;
-const RemoveIcon = () => <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="h-4 w-4"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg>;
-const EditIcon = () => <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" className="h-4 w-4"><path d="m12 3-1.9 1.9a2.5 2.5 0 0 0 0 3.54l6.1 6.1a2.5 2.5 0 0 0 3.54 0L21 12Z"/><path d="M5.1 16.9a2.5 2.5 0 0 0 0 3.54l1.9 1.9"/><path d="M3 21 21 3"/></svg>;
+const TrashIcon = () => <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="h-4 w-4 text-white"><polyline points="3 6 5 6 21 6"></polyline><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path></svg>;
+const UploadIcon = () => <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="h-10 w-10 text-gray-400 dark:text-gray-500 mb-3"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="17 8 12 3 7 8"></polyline><line x1="12" y1="3" x2="12" y2="15"></line></svg>;
+const SparklesIcon = () => <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="h-4 w-4 mr-2 text-violet-500"><path d="m12 3-1.9 1.9a2.5 2.5 0 0 0 0 3.54l6.1 6.1a2.5 2.5 0 0 0 3.54 0L21 12Z"/><path d="M5.1 16.9a2.5 2.5 0 0 0 0 3.54l1.9 1.9"/><path d="M3 21 21 3"/></svg>;
+
 
 const TagInput: React.FC<{ label: string; tags: string[]; setTags: (tags: string[]) => void; placeholder: string }> = ({ label, tags, setTags, placeholder }) => {
     const [inputValue, setInputValue] = useState('');
@@ -64,24 +66,27 @@ const TagInput: React.FC<{ label: string; tags: string[]; setTags: (tags: string
 const EditCardModal: React.FC<EditCardModalProps> = ({ isOpen, onClose, onSave, onDelete, cardData, stageId, journey }) => {
   const [card, setCard] = useState<CardData>(cardData);
   const [activeTab, setActiveTab] =useState<'Detalhes' | 'Mídia'>('Detalhes');
+  const [isDragging, setIsDragging] = useState(false);
+  const [imagePrompt, setImagePrompt] = useState('');
+  const [isGeneratingImage, setIsGeneratingImage] = useState(false);
   
-  const [isGenerating, setIsGenerating] = useState(false);
-  const [generatePrompt, setGeneratePrompt] = useState('');
   const fileInputRef = useRef<HTMLInputElement>(null);
-
-  const [editingMedia, setEditingMedia] = useState<{index: number; prompt: string; isLoading: boolean} | null>(null);
   
   const inputClass = "block w-full px-3 py-2 bg-white dark:bg-gray-700 border border-gray-300 dark:border-gray-600 rounded-md shadow-sm focus:outline-none focus:ring-blue-500 focus:border-blue-500 sm:text-sm";
   
   const sentimentOptions = [
     { sentiment: 'Feliz', emoji: '😄' },
-    { sentiment: 'Empolgado', emoji: '🥳' },
-    { sentiment: 'Satisfeito', emoji: '😊' },
-    { sentiment: 'Neutro', emoji: '😐' },
+    { sentiment: 'Triste', emoji: '😢' },
+    { sentiment: 'Ansioso', emoji: '😟' },
     { sentiment: 'Pensativo', emoji: '🤔' },
-    { sentiment: 'Confuso', emoji: '😕' },
-    { sentiment: 'Preocupado', emoji: '😟' },
-    { sentiment: 'Frustrado', emoji: '😠' },
+    { sentiment: 'Neutro', emoji: '😐' },
+  ];
+
+  const laneOptions = [
+    { value: 'customer-action', label: 'Ação do Cliente' },
+    { value: 'frontstage', label: 'Frontstage' },
+    { value: 'backstage', label: 'Backstage' },
+    { value: 'support-process', label: 'Processo de Suporte' },
   ];
 
   useEffect(() => {
@@ -101,9 +106,21 @@ const EditCardModal: React.FC<EditCardModalProps> = ({ isOpen, onClose, onSave, 
     }
   };
 
-  const handleFileChange = (event: React.ChangeEvent<HTMLInputElement>) => {
-    const files = event.target.files;
-    if (files && files.length > 0) {
+  const handleGenerateImage = async () => {
+    if (!imagePrompt.trim()) return;
+    setIsGeneratingImage(true);
+    const generatedImageUrl = await generateImage(imagePrompt);
+    if (generatedImageUrl) {
+      handleInputChange('media', [...(card.media || []), generatedImageUrl]);
+      setImagePrompt('');
+    } else {
+      alert('Falha ao gerar a imagem. Tente novamente.');
+    }
+    setIsGeneratingImage(false);
+  };
+
+  const processFiles = (files: FileList) => {
+      if (files && files.length > 0) {
       const filePromises = Array.from(files).map(file => {
         return new Promise<string>((resolve, reject) => {
           const reader = new FileReader();
@@ -124,38 +141,18 @@ const EditCardModal: React.FC<EditCardModalProps> = ({ isOpen, onClose, onSave, 
           alert("Ocorreu um erro ao carregar as mídias. Tente novamente.");
         });
     }
+  }
+
+  const handleFileChange = (event: React.ChangeEvent<HTMLInputElement>) => {
+    if(event.target.files) processFiles(event.target.files);
   };
-
-  const handleGenerateImage = async () => {
-    if (!generatePrompt.trim()) return;
-    setIsGenerating(true);
-    const imageUrl = await generateImage(generatePrompt);
-    setIsGenerating(false);
-    if (imageUrl) {
-      handleInputChange('media', [...(card.media || []), imageUrl]);
-      setGeneratePrompt('');
-    } else {
-      alert('Falha ao gerar a imagem. Tente novamente.');
-    }
-  };
-
-  const handleEditImage = async () => {
-    if (!editingMedia || !editingMedia.prompt.trim()) return;
-    
-    setEditingMedia(prev => prev ? {...prev, isLoading: true} : null);
-    
-    const originalImage = (card.media || [])[editingMedia.index];
-    const editedImageUrl = await editImage(originalImage, editingMedia.prompt);
-    
-    if (editedImageUrl) {
-        const newMedia = [...(card.media || [])];
-        newMedia[editingMedia.index] = editedImageUrl;
-        handleInputChange('media', newMedia);
-    } else {
-        alert('Falha ao editar a imagem. Tente novamente.');
-    }
-
-    setEditingMedia(null);
+  
+  const handleDragOver = (e: React.DragEvent<HTMLDivElement>) => { e.preventDefault(); setIsDragging(true); };
+  const handleDragLeave = (e: React.DragEvent<HTMLDivElement>) => { e.preventDefault(); setIsDragging(false); };
+  const handleDrop = (e: React.DragEvent<HTMLDivElement>) => {
+      e.preventDefault();
+      setIsDragging(false);
+      processFiles(e.dataTransfer.files);
   };
 
   const removeMedia = (indexToRemove: number) => {
@@ -189,34 +186,50 @@ const EditCardModal: React.FC<EditCardModalProps> = ({ isOpen, onClose, onSave, 
         
         {activeTab === 'Detalhes' && (
             <div className="space-y-5">
+                 <div>
+                    <label htmlFor="lane" className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">Tipo de Ação (Blueprint)</label>
+                    <select
+                        id="lane"
+                        value={card.lane || ''}
+                        onChange={(e) => handleInputChange('lane', e.target.value)}
+                        className={inputClass}
+                    >
+                        <option value="">Nenhum</option>
+                        {laneOptions.map(opt => <option key={opt.value} value={opt.value}>{opt.label}</option>)}
+                    </select>
+                </div>
                 <div>
                     <label htmlFor="title" className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">Título</label>
                     <input id="title" type="text" value={card.title} onChange={e => handleInputChange('title', e.target.value)} placeholder="Receber oferta de trabalho" className={inputClass}/>
                 </div>
                 <div>
                     <label htmlFor="description" className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">Descrição</label>
-                    <textarea id="description" rows={2} value={card.description} onChange={(e) => handleInputChange('description', e.target.value)} placeholder="Candidato recebe email com proposta de trabalho e link para aceite." className={inputClass}/>
+                    <textarea id="description" rows={3} value={card.description} onChange={(e) => handleInputChange('description', e.target.value)} placeholder="Candidato recebe email com proposta de trabalho e link para aceite." className={inputClass}/>
                 </div>
                 
                 <div>
                     <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">Sentimento</label>
-                    <div className="flex flex-wrap gap-2">
+                     <div className="p-3 bg-gray-100 dark:bg-gray-700/50 rounded-lg mb-3">
+                        <p className="text-sm text-gray-600 dark:text-gray-400">Sentimento atual: <span className="font-semibold text-gray-900 dark:text-gray-200">{card.emoji} {card.sentiment}</span></p>
+                        <p className="text-xs text-gray-500 dark:text-gray-400">Clique em um emoji abaixo para alterar</p>
+                    </div>
+                    <div className="grid grid-cols-5 gap-2 text-center">
                         {sentimentOptions.map(({ sentiment, emoji }) => (
-                        <button
-                            key={sentiment}
-                            type="button"
-                            onClick={() => {
-                                setCard(prev => ({ ...prev, sentiment, emoji }));
-                            }}
-                            className={`px-3 py-1.5 rounded-full text-sm flex items-center gap-2 transition-all duration-150 ${
-                            card.sentiment === sentiment
-                                ? 'bg-blue-600 text-white ring-2 ring-offset-2 ring-blue-500 dark:ring-offset-gray-800'
-                                : 'bg-gray-100 dark:bg-gray-700 hover:bg-gray-200 dark:hover:bg-gray-600'
-                            }`}
-                        >
-                            <span className="text-lg">{emoji}</span>
-                            <span>{sentiment}</span>
-                        </button>
+                            <button
+                                key={sentiment}
+                                type="button"
+                                onClick={() => {
+                                    setCard(prev => ({ ...prev, sentiment, emoji }));
+                                }}
+                                className={`p-2 rounded-lg flex flex-col items-center gap-1 transition-colors ${
+                                card.sentiment === sentiment
+                                    ? 'bg-blue-100 dark:bg-blue-800 ring-2 ring-blue-500'
+                                    : 'hover:bg-gray-100 dark:hover:bg-gray-700'
+                                }`}
+                            >
+                                <span className="text-2xl">{emoji}</span>
+                                <span className="text-xs font-medium">{sentiment}</span>
+                            </button>
                         ))}
                     </div>
                 </div>
@@ -226,105 +239,83 @@ const EditCardModal: React.FC<EditCardModalProps> = ({ isOpen, onClose, onSave, 
             </div>
         )}
         {activeTab === 'Mídia' && (
-           <div>
-            <div className="grid grid-cols-2 sm:grid-cols-3 gap-4 mb-6 min-h-[8rem]">
-                {(card.media || []).map((mediaSrc, index) => (
-                    <div key={index} className="relative group aspect-square">
-                        <img src={mediaSrc} alt={`Mídia ${index + 1}`} className="w-full h-full object-cover rounded-lg border border-gray-200 dark:border-gray-700" />
-                        
-                        {editingMedia?.isLoading && editingMedia.index === index && (
-                            <div className="absolute inset-0 bg-black/50 flex items-center justify-center rounded-lg">
-                                <p className="text-white text-sm">Editando...</p>
-                            </div>
-                        )}
-
-                        <div className={`absolute top-1 right-1 flex gap-1 opacity-0 group-hover:opacity-100 transition-opacity ${editingMedia?.index === index ? '!opacity-100' : ''}`}>
-                            <button 
-                                onClick={() => setEditingMedia({index, prompt: '', isLoading: false})}
-                                className="bg-black/60 text-white rounded-full p-1.5 hover:bg-black/80"
-                                aria-label="Editar com IA"
-                                title="Editar com IA"
-                            >
-                               <EditIcon/>
-                            </button>
-                            <button 
-                                onClick={() => removeMedia(index)}
-                                className="bg-black/60 text-white rounded-full p-1 hover:bg-black/80"
-                                aria-label="Remover mídia"
-                            >
-                               <RemoveIcon />
-                            </button>
-                        </div>
-
-                        {editingMedia?.index === index && !editingMedia.isLoading && (
-                            <div className="absolute bottom-0 left-0 right-0 bg-black/70 p-2 rounded-b-lg">
-                                <div className="flex gap-1.5">
-                                    <input
-                                        type="text"
-                                        value={editingMedia.prompt}
-                                        onChange={(e) => setEditingMedia(prev => prev ? {...prev, prompt: e.target.value} : null)}
-                                        placeholder="Ex: adicione um filtro retrô"
-                                        className="w-full text-xs px-2 py-1 bg-gray-900/50 text-white border border-gray-500 rounded focus:outline-none focus:ring-1 focus:ring-blue-500"
-                                        onKeyDown={(e) => e.key === 'Enter' && handleEditImage()}
-                                    />
-                                    <button onClick={handleEditImage} className="px-2 py-1 text-xs bg-blue-600 text-white rounded hover:bg-blue-700 disabled:bg-blue-400" disabled={!editingMedia.prompt.trim()}>
-                                        OK
-                                    </button>
-                                </div>
-                            </div>
-                        )}
-                    </div>
-                ))}
-                 {(card.media || []).length === 0 && (
-                     <div className="col-span-full flex items-center justify-center text-sm text-gray-500 dark:text-gray-400 bg-gray-100 dark:bg-gray-800/50 rounded-lg h-full">
-                        Nenhuma mídia adicionada.
-                     </div>
-                 )}
-            </div>
-            
-            <div className="space-y-4">
-                <div className="p-4 border border-gray-200 dark:border-gray-600 rounded-lg bg-gray-50 dark:bg-gray-900/30">
-                    <label htmlFor="generate-prompt" className="block text-sm font-medium text-gray-700 dark:text-gray-300">Gerar imagem com IA</label>
-                    <p className="text-xs text-gray-500 dark:text-gray-400 mb-2">Descreva a imagem que você quer criar.</p>
-                    <div className="flex gap-2">
+           <div className="space-y-6">
+                <div>
+                    <h4 className="font-medium text-gray-800 dark:text-gray-200 mb-2">Upload de Arquivo</h4>
+                    <div 
+                         onDragOver={handleDragOver}
+                         onDragLeave={handleDragLeave}
+                         onDrop={handleDrop}
+                         className={`relative border-2 border-dashed rounded-lg flex flex-col items-center justify-center p-8 text-center transition-colors ${isDragging ? 'border-blue-500 bg-blue-50 dark:bg-blue-900/30' : 'border-gray-300 dark:border-gray-600 bg-gray-50 dark:bg-gray-700/30'}`}
+                    >
+                        <UploadIcon/>
+                        <p className="text-sm text-gray-600 dark:text-gray-400">Arraste e solte ou clique para selecionar</p>
                         <input
-                            id="generate-prompt"
-                            type="text"
-                            value={generatePrompt}
-                            onChange={(e) => setGeneratePrompt(e.target.value)}
-                            placeholder="Ex: Um robô andando de skate"
-                            className={`flex-grow ${inputClass}`}
-                            disabled={isGenerating}
+                            type="file"
+                            ref={fileInputRef}
+                            onChange={handleFileChange}
+                            accept="image/*"
+                            className="hidden"
+                            multiple
                         />
-                        <button
-                            onClick={handleGenerateImage}
-                            disabled={isGenerating || !generatePrompt.trim()}
-                            className="px-4 py-2 text-sm font-medium text-white bg-blue-600 border border-transparent rounded-md hover:bg-blue-700 disabled:bg-blue-300 dark:disabled:bg-blue-800 disabled:cursor-not-allowed shrink-0"
+                        <button 
+                            onClick={() => fileInputRef.current?.click()}
+                            className="mt-4 px-4 py-2 text-sm font-medium text-white bg-blue-600 border border-transparent rounded-md hover:bg-blue-700"
                         >
-                            {isGenerating ? 'Gerando...' : 'Gerar'}
+                            Escolher Arquivo
                         </button>
                     </div>
                 </div>
                 
-                <div className="text-center">
-                    <p className="text-sm text-gray-500 dark:text-gray-400 my-2">ou</p>
-                    <input
-                        type="file"
-                        ref={fileInputRef}
-                        onChange={handleFileChange}
-                        accept="image/*"
-                        className="hidden"
-                        multiple
-                    />
-                    <button 
-                        onClick={() => fileInputRef.current?.click()}
-                        className="w-full px-4 py-3 text-sm font-medium text-gray-700 bg-white border border-gray-300 rounded-md hover:bg-gray-50 dark:bg-gray-700 dark:text-gray-200 dark:border-gray-600 dark:hover:bg-gray-600"
-                    >
-                        Fazer Upload de Arquivos
-                    </button>
+                <div>
+                    <h4 className="font-medium text-gray-800 dark:text-gray-200 mb-2 flex items-center">
+                        <SparklesIcon />
+                        Gerar imagem com IA
+                    </h4>
+                    <div className="flex items-center gap-2">
+                        <input
+                            type="text"
+                            value={imagePrompt}
+                            onChange={(e) => setImagePrompt(e.target.value)}
+                            placeholder="Ex: um robô fofo andando de skate"
+                            className="flex-grow px-3 py-2 bg-white dark:bg-gray-700 border border-gray-300 dark:border-gray-600 rounded-md shadow-sm focus:outline-none focus:ring-blue-500 focus:border-blue-500 sm:text-sm"
+                            disabled={isGeneratingImage}
+                        />
+                        <button
+                            onClick={handleGenerateImage}
+                            disabled={!imagePrompt.trim() || isGeneratingImage}
+                            className="px-4 py-2 text-sm font-medium text-white bg-violet-600 border border-transparent rounded-md hover:bg-violet-700 disabled:bg-violet-400 dark:disabled:bg-violet-800 disabled:cursor-not-allowed shrink-0"
+                        >
+                            {isGeneratingImage ? 'Gerando...' : 'Gerar'}
+                        </button>
+                    </div>
+                </div>
+
+                <div>
+                    <h4 className="font-medium text-gray-800 dark:text-gray-200 mb-2">Mídia Vinculada ({card.media?.length || 0})</h4>
+                     <div className="grid grid-cols-2 sm:grid-cols-3 gap-4 min-h-[8rem]">
+                        {(card.media || []).map((mediaSrc, index) => (
+                            <div key={index} className="relative group aspect-square">
+                                <img src={mediaSrc} alt={`Mídia ${index + 1}`} className="w-full h-full object-cover rounded-lg border border-gray-200 dark:border-gray-700" />
+                                <div className="absolute inset-0 bg-black/40 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center rounded-lg">
+                                     <button 
+                                        onClick={() => removeMedia(index)}
+                                        className="bg-red-600 text-white rounded-full p-2 hover:bg-red-700"
+                                        aria-label="Remover mídia"
+                                    >
+                                       <TrashIcon />
+                                    </button>
+                                </div>
+                            </div>
+                        ))}
+                         {(card.media || []).length === 0 && (
+                             <div className="col-span-full flex items-center justify-center text-sm text-gray-500 dark:text-gray-400 bg-gray-100 dark:bg-gray-800/50 rounded-lg h-full">
+                                Nenhuma mídia adicionada.
+                             </div>
+                         )}
+                    </div>
                 </div>
             </div>
-        </div>
         )}
     </Modal>
   );

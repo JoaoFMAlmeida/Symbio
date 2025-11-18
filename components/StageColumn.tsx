@@ -1,4 +1,3 @@
-
 import React, { useState, useRef, useEffect } from 'react';
 import { StageData, CardData, ModalType, CardConfig, AiActionType } from '../types';
 import ActionCard from './ActionCard';
@@ -37,6 +36,9 @@ const StageColumn: React.FC<StageColumnProps> = ({ stage, cards, onOpenModal, on
   const menuRef = useRef<HTMLDivElement>(null);
   const cardsContainerRef = useRef<HTMLDivElement>(null);
 
+  // Filter out any potential undefined cards to prevent crashes
+  const validCards = cards.filter((c): c is CardData => !!c);
+
   useEffect(() => {
     const handleClickOutside = (event: MouseEvent) => {
       if (menuRef.current && !menuRef.current.contains(event.target as Node)) {
@@ -60,7 +62,7 @@ const StageColumn: React.FC<StageColumnProps> = ({ stage, cards, onOpenModal, on
     const cardsElements = Array.from(container.querySelectorAll('[draggable="true"]'));
     const mouseY = e.clientY;
     
-    let newIndex = cards.length;
+    let newIndex = validCards.length;
 
     for (let i = 0; i < cardsElements.length; i++) {
         const cardEl = cardsElements[i] as HTMLElement;
@@ -86,14 +88,14 @@ const StageColumn: React.FC<StageColumnProps> = ({ stage, cards, onOpenModal, on
       onCardDragEnd(draggedCardInfo.cardId, draggedCardInfo.sourceStageId, stage.id, dropIndex);
     } else if (draggedCardInfo) {
       // If dropIndex is null (e.g., dropping on an empty column), append to the end
-      onCardDragEnd(draggedCardInfo.cardId, draggedCardInfo.sourceStageId, stage.id, cards.length);
+      onCardDragEnd(draggedCardInfo.cardId, draggedCardInfo.sourceStageId, stage.id, validCards.length);
     }
     handleDragLeave();
     clearDraggedCardInfo();
   };
 
   const renderedCards = [];
-  cards.forEach((card, index) => {
+  validCards.forEach((card, index) => {
       if (dropIndex === index) {
           renderedCards.push(<DropIndicator key="drop-indicator" />);
       }
@@ -110,7 +112,7 @@ const StageColumn: React.FC<StageColumnProps> = ({ stage, cards, onOpenModal, on
           />
       );
   });
-  if (dropIndex === cards.length) {
+  if (dropIndex === validCards.length) {
       renderedCards.push(<DropIndicator key="drop-indicator-end" />);
   }
 
@@ -122,7 +124,7 @@ const StageColumn: React.FC<StageColumnProps> = ({ stage, cards, onOpenModal, on
         style={{ backgroundColor: stage.color }}
       >
         <div className="relative" ref={menuRef}>
-            <button onClick={() => setMenuOpen(!menuOpen)} className="p-1 rounded-full hover:bg-white/20 relative">
+            <button onClick={() => setMenuOpen(!menuOpen)} className="p-1 rounded-full hover:bg-white/20 relative text-white">
                 <MoreHorizontalIcon/>
                 {stage.id === 'stage-1' && <span className="absolute top-0 right-0 block h-2 w-2 rounded-full bg-red-500 ring-2 ring-white/50"></span>}
             </button>
@@ -150,12 +152,12 @@ const StageColumn: React.FC<StageColumnProps> = ({ stage, cards, onOpenModal, on
       >
         {renderedCards}
         
-        {cards.length === 0 && !isDragOver && (
+        {validCards.length === 0 && !isDragOver && (
              <div className="text-center text-sm text-gray-400 dark:text-gray-500 pt-16">
                 Arraste ações para cá
             </div>
         )}
-         {cards.length === 0 && isDragOver && <DropIndicator />}
+         {validCards.length === 0 && isDragOver && <DropIndicator />}
       </div>
     </div>
   );

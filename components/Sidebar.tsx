@@ -1,17 +1,20 @@
 
+
 import React, { useState, useEffect } from 'react';
-import { CardData, StageData, JourneyData } from '../types';
+import { CardData, StageData, JourneyData, ModalType } from '../types';
 import { getJourneyInsights } from '../services/geminiService';
 
 interface SidebarProps {
   selectedCard: CardData | null;
   selectedStage: StageData | null;
   journey: JourneyData;
+  onOpenModal: (modal: ModalType, cardId?: string, stageId?: string) => void;
 }
 
 type Tab = 'Detalhes' | 'Análise IA';
 
-const Sidebar: React.FC<SidebarProps> = ({ selectedCard, selectedStage, journey }) => {
+const Sidebar: React.FC<SidebarProps> = ({ selectedCard, selectedStage, journey, onOpenModal }) => {
+  return null;
   const [activeTab, setActiveTab] = useState<Tab>('Detalhes');
   const [insights, setInsights] = useState<string>('');
   const [isLoading, setIsLoading] = useState<boolean>(false);
@@ -35,8 +38,6 @@ const Sidebar: React.FC<SidebarProps> = ({ selectedCard, selectedStage, journey 
     setInsights(result);
     setIsLoading(false);
   };
-  
-  if (!selectedCard) return null;
 
   return (
     <aside className="w-80 bg-white dark:bg-gray-800 border-l border-gray-200 dark:border-gray-700 p-6 flex flex-col shrink-0">
@@ -47,7 +48,7 @@ const Sidebar: React.FC<SidebarProps> = ({ selectedCard, selectedStage, journey 
       
       <div className="flex-1 overflow-y-auto">
         {activeTab === 'Detalhes' && (
-          <DetailsPanel selectedCard={selectedCard} selectedStage={selectedStage} />
+          <DetailsPanel selectedCard={selectedCard} selectedStage={selectedStage} onOpenModal={onOpenModal} />
         )}
         {activeTab === 'Análise IA' && (
           <InsightsPanel insights={insights} isLoading={isLoading} onRefresh={fetchInsights} />
@@ -70,16 +71,27 @@ const TabButton: React.FC<{ name: Tab; activeTab: Tab; setActiveTab: (tab: Tab) 
   </button>
 );
 
-const DetailsPanel: React.FC<{ selectedCard: CardData | null, selectedStage: StageData | null }> = ({ selectedCard, selectedStage }) => {
+const DetailsPanel: React.FC<{ selectedCard: CardData | null, selectedStage: StageData | null, onOpenModal: (modal: ModalType, cardId?: string, stageId?: string) => void }> = ({ selectedCard, selectedStage, onOpenModal }) => {
   if (!selectedCard || !selectedStage) {
     return <div className="text-center text-gray-500 dark:text-gray-400 mt-10">Selecione um card para ver os detalhes.</div>;
   }
 
   return (
     <div className="space-y-6">
-       <div>
-        <p className="text-sm text-gray-500 dark:text-gray-400 mt-2">Na etapa: <span className="font-medium text-gray-700 dark:text-gray-300">{selectedStage.title}</span></p>
-        <h3 className="font-semibold text-lg mb-2">{selectedCard.title}</h3>
+      <div className="flex justify-between items-start">
+        <div>
+          <p className="text-sm text-gray-500 dark:text-gray-400">Na etapa: <span className="font-medium text-gray-700 dark:text-gray-300">{selectedStage.title}</span></p>
+          <h3 className="font-semibold text-lg mb-2">{selectedCard.title}</h3>
+        </div>
+        <button
+          onClick={() => onOpenModal('EDIT_CARD', selectedCard.id, selectedStage.id)}
+          className="flex items-center text-sm text-blue-600 dark:text-blue-400 hover:underline"
+        >
+          <svg xmlns="http://www.w3.org/2000/svg" className="h-4 w-4 mr-1" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M15.232 5.232l3.536 3.536m-2.036-5.036a2.5 2.5 0 113.536 3.536L6.5 21.036H3v-3.5L16.732 3.732z" /></svg>
+          Editar
+        </button>
+      </div>
+      <div>
         <p className="text-sm text-gray-600 dark:text-gray-300 whitespace-pre-wrap">{selectedCard.description}</p>
       </div>
       <DetailSection title="Atores" items={selectedCard.actors} />
@@ -109,7 +121,7 @@ const DetailSection: React.FC<{ title: string; items?: string[]; children?: Reac
   </div>
 );
 
-const RefreshIcon = () => <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="h-4 w-4"><path d="M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8"></path><path d="M21 3v5h-5"></path><path d="M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16"></path><path d="M3 21v-5h5"></path></svg>;
+const RefreshIcon = () => <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="h-4 w-4"><path d="M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8"></path><path d="M21 3v5h-5"></path><path d="M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16"></path><path d="M3 21v-5h5"></path></svg>;
 
 const InsightsPanel: React.FC<{ insights: string, isLoading: boolean, onRefresh: () => void }> = ({ insights, isLoading, onRefresh }) => {
   if (isLoading) {

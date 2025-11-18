@@ -1,4 +1,5 @@
 
+
 import { GoogleGenAI, Type, Modality } from "@google/genai";
 import { JourneyData, StageData, CardData } from '../types';
 
@@ -105,55 +106,6 @@ export const getJourneyInsights = async (journey: JourneyData) => {
   }
 };
 
-export const getExportSuggestion = async (journeyTitle: string) => {
-    const model = 'gemini-2.5-flash';
-    const prompt = `For a service journey map titled "${journeyTitle}", what is the ideal export format (PDF, PNG, SVG, Excel) for the following use cases: 
-    1. A high-level presentation to stakeholders.
-    2. A detailed report for the design team.
-    3. Archiving or version control.
-    Give a short reason for each. Respond in JSON format with keys "presentation", "report", "archive". Each key should have an object with "format" and "reason" properties.`;
-
-    try {
-        const response = await ai.models.generateContent({
-            model,
-            contents: prompt,
-            config: {
-                responseMimeType: "application/json",
-                responseSchema: {
-                    type: Type.OBJECT,
-                    properties: {
-                        presentation: {
-                            type: Type.OBJECT,
-                            properties: {
-                                format: { type: Type.STRING },
-                                reason: { type: Type.STRING },
-                            }
-                        },
-                        report: {
-                            type: Type.OBJECT,
-                            properties: {
-                                format: { type: Type.STRING },
-                                reason: { type: Type.STRING },
-                            }
-                        },
-                        archive: {
-                            type: Type.OBJECT,
-                            properties: {
-                                format: { type: Type.STRING },
-                                reason: { type: Type.STRING },
-                            }
-                        }
-                    }
-                }
-            }
-        });
-        return JSON.parse(response.text);
-    } catch (error) {
-        console.error("Error getting export suggestions:", error);
-        return null;
-    }
-};
-
 export const getCardConfigSuggestion = async (journeyTitle: string) => {
     const model = 'gemini-2.5-flash';
     const prompt = `For a service journey map titled "${journeyTitle}", which fields on the action cards are most important to display for a clear overview?
@@ -184,25 +136,24 @@ export const getCardConfigSuggestion = async (journeyTitle: string) => {
 }
 
 export const generateImage = async (prompt: string): Promise<string | null> => {
-    const model = 'gemini-2.5-flash-image';
+    const model = 'imagen-4.0-generate-001';
     try {
-        const response = await ai.models.generateContent({
+        const response = await ai.models.generateImages({
             model,
-            // The 'contents' property for multimodal requests should be a single Content object.
-            contents: {
-                parts: [{ text: prompt }],
-            },
+            prompt,
             config: {
-                responseModalities: [Modality.IMAGE],
+              numberOfImages: 1,
+              outputMimeType: 'image/jpeg',
+              aspectRatio: '1:1',
             },
         });
 
-        for (const part of response.candidates?.[0]?.content?.parts || []) {
-            if (part.inlineData) {
-                return `data:${part.inlineData.mimeType};base64,${part.inlineData.data}`;
-            }
+        if (response.generatedImages && response.generatedImages.length > 0) {
+            const base64ImageBytes: string = response.generatedImages[0].image.imageBytes;
+            return `data:image/jpeg;base64,${base64ImageBytes}`;
         }
-        console.warn("No image data found in Gemini response.");
+        
+        console.warn("No image data found in Imagen response.");
         return null;
     } catch (error) {
         console.error("Error generating image:", error);

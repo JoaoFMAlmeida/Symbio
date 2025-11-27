@@ -1,4 +1,5 @@
 
+
 import React from 'react';
 
 interface ModalProps {
@@ -22,18 +23,18 @@ const Modal: React.FC<ModalProps> = ({ isOpen, onClose, title, children, footer,
   };
 
   return (
-    <div className="fixed inset-0 bg-black bg-opacity-50 z-50 flex justify-center items-center" onClick={onClose}>
-      <div className={`bg-white dark:bg-gray-800 rounded-lg shadow-xl w-full m-4 ${sizeClasses[size]}`} onClick={e => e.stopPropagation()}>
-        <div className="flex justify-between items-center p-5 border-b border-gray-200 dark:border-gray-700">
-          <h2 className="text-xl font-semibold">{title}</h2>
-          <button onClick={onClose} className="text-gray-400 hover:text-gray-600 dark:hover:text-gray-200">
+    <div className="fixed inset-0 bg-black/40 backdrop-blur-sm z-50 flex justify-center items-center p-4 animate-in fade-in duration-200" onClick={onClose}>
+      <div className={`bg-white dark:bg-gray-800 rounded-2xl shadow-2xl w-full m-4 ${sizeClasses[size]} transform transition-all animate-in zoom-in-95 duration-200 border border-white/20 dark:border-gray-700`} onClick={e => e.stopPropagation()}>
+        <div className="flex justify-between items-center p-6 border-b border-gray-100 dark:border-gray-700/50">
+          <h2 className="text-xl font-bold text-gray-900 dark:text-white tracking-tight">{title}</h2>
+          <button onClick={onClose} className="p-1 rounded-full text-gray-400 hover:text-gray-600 dark:hover:text-gray-200 hover:bg-gray-100 dark:hover:bg-gray-700 transition-colors">
             <XIcon />
           </button>
         </div>
-        <div className="p-6 max-h-[70vh] overflow-y-auto">
+        <div className="p-6 max-h-[70vh] overflow-y-auto custom-scrollbar">
           {children}
         </div>
-        <div className="flex justify-end items-center p-4 bg-gray-50 dark:bg-gray-800/50 border-t border-gray-200 dark:border-gray-700 space-x-3 rounded-b-lg">
+        <div className="flex justify-end items-center p-6 bg-gray-50/50 dark:bg-gray-800/50 border-t border-gray-100 dark:border-gray-700/50 space-x-3 rounded-b-2xl">
           {footer}
         </div>
       </div>

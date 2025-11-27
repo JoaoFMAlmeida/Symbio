@@ -1,3 +1,4 @@
+
 import React, { useState, useRef, useEffect } from 'react';
 import { StageData, CardData, ModalType, CardConfig, AiActionType } from '../types';
 import ActionCard from './ActionCard';
@@ -25,7 +26,7 @@ const CompareIcon = () => <svg xmlns="http://www.w3.org/2000/svg" className="h-4
 const TrashIcon = () => <svg xmlns="http://www.w3.org/2000/svg" className="h-4 w-4 mr-3 text-gray-500" fill="none" viewBox="0 0 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" /></svg>;
 
 const DropIndicator: React.FC = () => {
-  return <div className="h-14 w-full bg-blue-100 dark:bg-blue-900/50 rounded-lg border-2 border-dashed border-blue-400 my-3" />;
+  return <div className="h-14 w-full bg-blue-100 dark:bg-blue-900/50 rounded-xl border-2 border-dashed border-blue-400 my-3" />;
 };
 
 
@@ -118,43 +119,51 @@ const StageColumn: React.FC<StageColumnProps> = ({ stage, cards, onOpenModal, on
 
 
   return (
-    <div className="w-72 shrink-0 bg-gray-200/50 dark:bg-gray-800/50 rounded-xl shadow-sm flex flex-col">
+    <div className="w-80 shrink-0 bg-gray-100/80 dark:bg-gray-800/80 backdrop-blur-sm rounded-2xl shadow-sm border border-white/50 dark:border-gray-700/50 flex flex-col mx-2">
       <div 
-        className="flex items-center justify-between p-3 rounded-t-xl group"
-        style={{ backgroundColor: stage.color }}
+        className="flex items-center justify-between p-4 rounded-t-2xl group relative overflow-hidden"
       >
-        <div className="relative" ref={menuRef}>
-            <button onClick={() => setMenuOpen(!menuOpen)} className="p-1 rounded-full hover:bg-white/20 relative text-white">
-                <MoreHorizontalIcon/>
-                {stage.id === 'stage-1' && <span className="absolute top-0 right-0 block h-2 w-2 rounded-full bg-red-500 ring-2 ring-white/50"></span>}
-            </button>
-            {menuOpen && (
-                <div className="absolute left-0 mt-2 w-56 bg-white dark:bg-gray-800 rounded-md shadow-lg ring-1 ring-black ring-opacity-5 z-20">
-                    <div className="py-1">
-                        <a href="#" onClick={(e) => { e.preventDefault(); onOpenStageAiAction(stage.id, 'insight'); setMenuOpen(false); }} className="flex items-center px-4 py-2 text-sm text-gray-700 dark:text-gray-200 hover:bg-gray-100 dark:hover:bg-gray-700"><LightbulbIcon />Gerar Insight</a>
-                        <a href="#" onClick={(e) => { e.preventDefault(); onOpenStageAiAction(stage.id, 'enhance'); setMenuOpen(false); }} className="flex items-center px-4 py-2 text-sm text-gray-700 dark:text-gray-200 hover:bg-gray-100 dark:hover:bg-gray-700"><PencilIcon/>Aprimorar Informações</a>
-                        <a href="#" onClick={(e) => { e.preventDefault(); onOpenStageAiAction(stage.id, 'compare'); setMenuOpen(false); }} className="flex items-center px-4 py-2 text-sm text-gray-700 dark:text-gray-200 hover:bg-gray-100 dark:hover:bg-gray-700"><CompareIcon/>Comparar Dados</a>
-                        <div className="border-t border-gray-100 dark:border-gray-700 my-1"></div>
-                        <a href="#" onClick={(e) => { e.preventDefault(); onDeleteStage(stage.id); setMenuOpen(false); }} className="flex items-center px-4 py-2 text-sm text-red-600 dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-900/50"><TrashIcon/>Excluir Etapa</a>
+        <div className="absolute inset-0 opacity-10" style={{ backgroundColor: stage.color }}></div>
+        <div className="relative z-10 flex items-center w-full justify-between">
+             <div className="flex items-center gap-2">
+                <div className="w-3 h-3 rounded-full shadow-sm" style={{ backgroundColor: stage.color }}></div>
+                <h2 className="font-bold text-gray-800 dark:text-gray-100 text-sm">{stage.title}</h2>
+                <span className="bg-white/50 dark:bg-gray-700/50 text-gray-600 dark:text-gray-300 text-xs px-2 py-0.5 rounded-full font-medium">{validCards.length}</span>
+             </div>
+
+            <div className="relative flex items-center gap-1" ref={menuRef}>
+                <button onClick={() => onOpenModal('EDIT_CARD', undefined, stage.id)} className="text-gray-500 hover:text-gray-800 dark:text-gray-400 dark:hover:text-white p-1 rounded-md hover:bg-black/5 dark:hover:bg-white/10 transition-colors">
+                    <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><line x1="12" y1="5" x2="12" y2="19"></line><line x1="5" y1="12" x2="19" y2="12"></line></svg>
+                </button>
+                <button onClick={() => setMenuOpen(!menuOpen)} className="text-gray-400 hover:text-gray-800 dark:text-gray-500 dark:hover:text-white p-1 rounded-md hover:bg-black/5 dark:hover:bg-white/10 transition-colors">
+                    <MoreHorizontalIcon/>
+                </button>
+                {menuOpen && (
+                    <div className="absolute right-0 top-full mt-2 w-56 bg-white dark:bg-gray-800 rounded-xl shadow-xl ring-1 ring-black ring-opacity-5 z-20 overflow-hidden">
+                        <div className="py-1">
+                            <a href="#" onClick={(e) => { e.preventDefault(); onOpenStageAiAction(stage.id, 'insight'); setMenuOpen(false); }} className="flex items-center px-4 py-2 text-sm text-gray-700 dark:text-gray-200 hover:bg-gray-50 dark:hover:bg-gray-700"><LightbulbIcon />Gerar Insight</a>
+                            <a href="#" onClick={(e) => { e.preventDefault(); onOpenStageAiAction(stage.id, 'enhance'); setMenuOpen(false); }} className="flex items-center px-4 py-2 text-sm text-gray-700 dark:text-gray-200 hover:bg-gray-50 dark:hover:bg-gray-700"><PencilIcon/>Aprimorar Informações</a>
+                            <a href="#" onClick={(e) => { e.preventDefault(); onOpenStageAiAction(stage.id, 'compare'); setMenuOpen(false); }} className="flex items-center px-4 py-2 text-sm text-gray-700 dark:text-gray-200 hover:bg-gray-50 dark:hover:bg-gray-700"><CompareIcon/>Comparar Dados</a>
+                            <div className="border-t border-gray-100 dark:border-gray-700 my-1"></div>
+                            <a href="#" onClick={(e) => { e.preventDefault(); onDeleteStage(stage.id); setMenuOpen(false); }} className="flex items-center px-4 py-2 text-sm text-red-600 dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-900/50"><TrashIcon/>Excluir Etapa</a>
+                        </div>
                     </div>
-                </div>
-            )}
+                )}
+            </div>
         </div>
-        <h2 className="font-semibold text-base text-white">{stage.title}</h2>
-        <button onClick={() => onOpenModal('EDIT_CARD', undefined, stage.id)} className="text-white text-xl font-thin rounded-full w-6 h-6 flex items-center justify-center hover:bg-white/20">+</button>
       </div>
       <div 
         ref={cardsContainerRef}
         onDragOver={handleDragOver}
         onDragLeave={handleDragLeave}
         onDrop={handleDrop}
-        className={`space-y-3 p-3 flex-grow min-h-[200px] transition-colors ${isDragOver ? 'bg-blue-100 dark:bg-blue-900/50' : ''}`}
+        className={`space-y-3 p-3 flex-grow min-h-[150px] transition-colors rounded-b-2xl ${isDragOver ? 'bg-blue-50/50 dark:bg-blue-900/20' : ''}`}
       >
         {renderedCards}
         
         {validCards.length === 0 && !isDragOver && (
-             <div className="text-center text-sm text-gray-400 dark:text-gray-500 pt-16">
-                Arraste ações para cá
+             <div className="flex flex-col items-center justify-center h-full text-center text-sm text-gray-400 dark:text-gray-500 py-10 border-2 border-dashed border-gray-200 dark:border-gray-700 rounded-xl m-2">
+                <span>Arraste ações para cá</span>
             </div>
         )}
          {validCards.length === 0 && isDragOver && <DropIndicator />}

@@ -212,6 +212,9 @@ export const getCardInsight = async (card: CardData, stage: StageData) => {
   - Action: "${card.title}"
   - Description: "${card.description}"
   - Sentiment: ${card.sentiment}
+  - User Observations/Quotes: "${card.observations || 'None'}"
+  
+  Consider the user observations/quotes carefully as they represent direct voice-of-customer data. If the user reports pain points, prioritize those.
   
   Keep the insight to 2-3 sentences. Format as simple text.`;
 
@@ -368,5 +371,105 @@ export const compareStageData = async (stage: StageData, journey: JourneyData) =
   } catch (error) {
     console.error("Error comparing stage data:", error);
     return "Could not compare stage data at this time.";
+  }
+};
+
+export const generateJourneyReport = async (journey: JourneyData) => {
+  // Switched to gemini-2.5-flash for speed. gemini-3-pro-preview was causing timeouts/loops.
+  const model = 'gemini-2.5-flash';
+  
+  // Construct the full context
+  const fullContext = {
+    title: journey.title,
+    stages: journey.stages.map(stage => {
+      return {
+        name: stage.title,
+        insight: stage.insight || "Sem insight registrado.",
+        actions: stage.cardIds.map(cardId => {
+          const card = journey.cards[cardId];
+          return {
+            title: card.title,
+            description: card.description,
+            insight: card.insight || "Sem insight registrado.",
+            observations: card.observations || "Sem observações."
+          };
+        })
+      };
+    })
+  };
+
+  const prompt = `
+    Atue como um Designer com PHD em Service Design.
+    Analise a jornada e gere um relatório estruturado em JSON para um PDF.
+    
+    Dados: ${JSON.stringify(fullContext)}
+
+    Instruções:
+    1. CABEÇALHO: Título da jornada e descrição lúdica/profissional (contexto, usuário).
+    2. ETAPAS: Nome e interpretação criativa do que a etapa significa (seja conciso, max 2 frases).
+    3. AÇÕES: Nome, interpretação da ação (explique o 'porquê' da ação de forma resumida, max 2 frases) e insights contextuais (max 1 frase).
+
+    Tom: Claro, Didático, Lúdico, Profissional.
+    
+    Responda APENAS JSON:
+    {
+      "header": { "title": "string", "description": "string" },
+      "stages": [
+        {
+          "name": "string",
+          "interpretation": "string",
+          "actions": [
+            { "name": "string", "description": "string", "insight": "string" }
+          ]
+        }
+      ]
+    }
+  `;
+
+  try {
+    const response = await ai.models.generateContent({
+      model,
+      contents: prompt,
+      config: {
+        responseMimeType: "application/json",
+        responseSchema: {
+          type: Type.OBJECT,
+          properties: {
+            header: {
+              type: Type.OBJECT,
+              properties: {
+                title: { type: Type.STRING },
+                description: { type: Type.STRING }
+              }
+            },
+            stages: {
+              type: Type.ARRAY,
+              items: {
+                type: Type.OBJECT,
+                properties: {
+                  name: { type: Type.STRING },
+                  interpretation: { type: Type.STRING },
+                  actions: {
+                    type: Type.ARRAY,
+                    items: {
+                      type: Type.OBJECT,
+                      properties: {
+                        name: { type: Type.STRING },
+                        description: { type: Type.STRING },
+                        insight: { type: Type.STRING }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    });
+    return JSON.parse(response.text);
+  } catch (error) {
+    console.error("Error generating journey report:", error);
+    return null;
   }
 };

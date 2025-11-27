@@ -1,3 +1,5 @@
+
+
 import React, { useState, useEffect, useRef } from 'react';
 import Modal from '../ui/Modal';
 import { CardData, JourneyData } from '../../types';
@@ -204,7 +206,12 @@ const EditCardModal: React.FC<EditCardModalProps> = ({ isOpen, onClose, onSave, 
                 </div>
                 <div>
                     <label htmlFor="description" className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">Descrição</label>
-                    <textarea id="description" rows={3} value={card.description} onChange={(e) => handleInputChange('description', e.target.value)} placeholder="Candidato recebe email com proposta de trabalho e link para aceite." className={inputClass}/>
+                    <textarea id="description" rows={2} value={card.description} onChange={(e) => handleInputChange('description', e.target.value)} placeholder="Candidato recebe email com proposta de trabalho e link para aceite." className={inputClass}/>
+                </div>
+
+                <div>
+                    <label htmlFor="observations" className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">Observações / Entrevistas</label>
+                    <textarea id="observations" rows={2} value={card.observations || ''} onChange={(e) => handleInputChange('observations', e.target.value)} placeholder="Comentários de usuários, citações de entrevistas ou observações de campo..." className={inputClass}/>
                 </div>
                 
                 <div>

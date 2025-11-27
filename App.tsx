@@ -1,7 +1,5 @@
-
-
 import React, { useState, useCallback } from 'react';
-import { JourneyData, CardData, StageData, ModalType, CardConfig, AiActionType } from './types';
+import { JourneyData, CardData, StageData, ModalType, CardConfig, AiActionType, ProjectSummary, ShareConfig } from './types';
 import Header from './components/Header';
 import JourneyTimeline from './components/JourneyTimeline';
 import CreateStageModal from './components/modals/CreateStageModal';
@@ -10,13 +8,23 @@ import CardConfigModal from './components/modals/CardConfigModal';
 import ExportModal from './components/modals/ExportModal';
 import ConfirmationModal from './components/modals/ConfirmationModal';
 import AiActionModal from './components/modals/AiActionModal';
-import { getStageInsight, enhanceStageInfo, compareStageData, getCardInsight, enhanceCardInfo, compareCardData } from './services/geminiService';
+import ShareModal from './components/modals/ShareModal';
+import LoginModal from './components/modals/LoginModal';
+import Home from './components/Home';
+import LandingPage from './components/LandingPage';
+import { getStageInsight, enhanceStageInfo, compareStageData, getCardInsight, enhanceCardInfo, compareCardData, generateJourneyReport } from './services/geminiService';
 import { useNotification } from './contexts/NotificationContext';
+
+// Import html2canvas and jspdf from window (loaded via script tags/importmap in index.html for simplicity in this env)
+import html2canvas from 'html2canvas';
+import { jsPDF } from 'jspdf';
+
 
 const stageColors = ['#4A90E2', '#7B68EE', '#ED64A6', '#48BB78', '#F6AD55', '#F56565'];
 const getRandomColor = () => stageColors[Math.floor(Math.random() * stageColors.length)];
 
 const initialData: JourneyData = {
+  id: '1',
   title: 'Jornada do Cliente X - Onboarding',
   stages: [
     { id: 'stage-1', title: 'Oferta', cardIds: ['card-1', 'card-2'], color: '#4A90E2' },
@@ -26,7 +34,7 @@ const initialData: JourneyData = {
   cards: {
     'card-1': { id: 'card-1', title: 'Receber Oferta', description: 'Candidato recebe email com proposta de trabalho', actors: ['RH', 'Gestor'], touchpoints: ['Email', 'Portal de RH'], sentiment: 'Feliz', emoji: '😄', media: ['https://images.unsplash.com/photo-1554224155-1696413565d3?q=80&w=2070&auto=format&fit=crop'], lane: 'customer-action' },
     'card-2': { id: 'card-2', title: 'Aceitar Oferta', description: 'Candidato aceita a oferta formalmente através do sistema', actors: ['Candidato', 'RH'], touchpoints: ['Portal de RH', 'Assinatura Digital'], sentiment: 'Feliz', emoji: '🥳', lane: 'customer-action' },
-    'card-3': { id: 'card-3', title: 'Envio de Documentos', description: 'Candidato envia documentação necessária para admissão', actors: ['Candidato', 'RH', 'Departamento Pessoal'], touchpoints: ['Portal de RH', 'Upload de Arquivos'], sentiment: 'Pensativo', emoji: '🤔', media: ['https://images.unsplash.com/photo-1521791136064-7986c2920216?q=80&w=2070&auto=format&fit=crop'], lane: 'customer-action' },
+    'card-3': { id: 'card-3', title: 'Envio de Documentos', description: 'Candidato envia documentação necessária para admissão', actors: ['Candidato', 'RH', 'Departamento Pessoal'], touchpoints: ['Portal de RH', 'Upload de Arquivos'], sentiment: 'Pensativo', emoji: '🤔', lane: 'customer-action' },
     'card-4': { id: 'card-4', title: 'Validação de Documentos', description: 'RH valida documentação e verifica pendências', actors: ['RH'], touchpoints: ['Sistema Interno'], sentiment: 'Ansioso', emoji: '😟', lane: 'backstage' },
     'card-5': { id: 'card-5', title: 'Recepção', description: 'Colaborador é recebido na empresa e conhece o espaço', actors: ['RH', 'Buddy', 'Novo Colaborador'], touchpoints: ['Presencial'], sentiment: 'Ansioso', emoji: '😬', lane: 'frontstage' },
     'card-6': { id: 'card-6', title: 'Configuração de Sistemas', description: 'TI configura email, acessos e equipamentos', actors: ['TI', 'Novo Colaborador'], touchpoints: ['Computador', 'Email', 'Sistemas Internos'], sentiment: 'Neutro', emoji: '😐', lane: 'backstage' },
@@ -34,7 +42,19 @@ const initialData: JourneyData = {
   },
 };
 
+const mockProjects: ProjectSummary[] = [
+  { id: '1', title: 'Jornada do Cliente X - Onboarding', lastEdited: 'Editado há 4 dias', thumbnailGradient: 'from-blue-500 to-cyan-400' },
+  { id: '2', title: 'Fluxo de Suporte Técnico', lastEdited: 'Editado há 2 horas', thumbnailGradient: 'from-purple-500 to-pink-500' },
+  { id: '3', title: 'Checkout E-commerce', lastEdited: 'Importado há 15 dias', thumbnailGradient: 'from-orange-400 to-red-500', 
+    shareConfig: { accessLevel: 'public', permission: 'viewer', passwordProtected: false, invitedEmails: ['alex@example.com'] } },
+  { id: '4', title: 'Renovação de Contrato', lastEdited: 'Editado há 1 semana', thumbnailGradient: 'from-emerald-400 to-teal-500' },
+  { id: '5', title: 'Pesquisa de Satisfação', lastEdited: 'Editado ontem', thumbnailGradient: 'from-indigo-500 to-blue-600', 
+    shareConfig: { accessLevel: 'restricted', permission: 'editor', passwordProtected: true, invitedEmails: ['sarah@example.com', 'team@example.com'] } },
+];
+
 const BlueprintView: React.FC<{ journey: JourneyData, onClose: () => void }> = ({ journey, onClose }) => {
+    const [isExporting, setIsExporting] = useState(false);
+    
     const lanes = [
         { id: 'emotions', title: 'Customer Emotions', icon: '🙂', color: 'bg-orange-500', cardBg: 'bg-orange-100', cardText: 'text-orange-800' },
         { id: 'customer-action', title: 'Customer Actions', icon: '📣', color: 'bg-orange-500', cardBg: 'bg-orange-100', cardText: 'text-orange-800' },
@@ -57,49 +77,85 @@ const BlueprintView: React.FC<{ journey: JourneyData, onClose: () => void }> = (
 
     const Arrow = () => <div className="text-gray-400 text-2xl font-light mx-2 leading-none self-center">&#8594;</div>;
 
+    const handleDownload = async (format: 'pdf' | 'png') => {
+        const element = document.getElementById('blueprint-printable-area');
+        if (!element) return;
+        
+        setIsExporting(true);
+
+        try {
+            const canvas = await html2canvas(element, { 
+                scale: 2,
+                useCORS: true,
+                logging: false
+            });
+
+            if (format === 'png') {
+                const link = document.createElement('a');
+                link.download = `${journey.title.replace(/\s+/g, '_')}_Blueprint.png`;
+                link.href = canvas.toDataURL('image/png');
+                link.click();
+            } else {
+                const imgData = canvas.toDataURL('image/png');
+                const pdfWidth = 420;
+                const pdfHeight = 297;
+                
+                const componentWidth = canvas.width;
+                const componentHeight = canvas.height;
+                
+                const ratio = componentWidth / componentHeight;
+                let renderWidth = pdfWidth;
+                let renderHeight = pdfWidth / ratio;
+                
+                if (renderHeight > pdfHeight) {
+                    renderHeight = pdfHeight;
+                    renderWidth = pdfHeight * ratio;
+                }
+
+                const pdf = new jsPDF({
+                    orientation: 'landscape',
+                    unit: 'mm',
+                    format: 'a3'
+                });
+                
+                pdf.addImage(imgData, 'PNG', 0, 0, renderWidth, renderHeight);
+                pdf.save(`${journey.title.replace(/\s+/g, '_')}_Blueprint.pdf`);
+            }
+        } catch (error) {
+            console.error("Export failed", error);
+            alert("Ocorreu um erro ao exportar.");
+        } finally {
+            setIsExporting(false);
+        }
+    };
+
     return (
         <div className="fixed inset-0 bg-gray-50 z-[100] p-4 sm:p-8 overflow-auto font-sans">
-            <style>{`
+             <style>{`
                 @media print {
-                  body * {
-                    visibility: hidden;
-                  }
-                  #blueprint-printable-area, #blueprint-printable-area * {
-                    visibility: visible;
-                  }
-                  #blueprint-printable-area {
-                    position: absolute;
-                    left: 0;
-                    top: 0;
-                    width: 100%;
-                    padding: 20px;
-                  }
-                  .no-print {
-                    display: none !important;
-                  }
-                  .printable-card {
-                     border: 1px solid #ddd !important;
-                     box-shadow: none !important;
-                  }
-                }
-                @page {
-                    size: A3 landscape;
-                    margin: 20px;
+                    body { -webkit-print-color-adjust: exact; }
                 }
             `}</style>
-            
             <div className="no-print flex justify-between items-center mb-6 pb-4 border-b">
                 <div>
                     <h1 className="text-2xl font-bold text-gray-800">Visualização de Service Blueprint</h1>
-                    <p className="text-gray-600">Pronto para impressão ou para salvar como PDF.</p>
+                    <p className="text-gray-600">Pronto para exportação visual.</p>
                 </div>
                 <div className="flex items-center gap-4">
-                    <button onClick={() => window.print()} className="px-4 py-2 text-sm font-medium text-white bg-blue-600 border border-transparent rounded-md hover:bg-blue-700">Imprimir / Salvar como PDF</button>
+                     <div className="flex rounded-md shadow-sm" role="group">
+                        <button 
+                            onClick={() => handleDownload('png')} 
+                            disabled={isExporting}
+                            className="px-4 py-2 text-sm font-medium text-gray-900 bg-white border border-gray-200 rounded-lg hover:bg-gray-100 hover:text-blue-700 disabled:bg-gray-50"
+                        >
+                             {isExporting ? '...' : 'Salvar PNG'}
+                        </button>
+                    </div>
                     <button onClick={onClose} className="px-4 py-2 text-sm font-medium text-gray-700 bg-white border border-gray-300 rounded-md hover:bg-gray-50">Fechar</button>
                 </div>
             </div>
 
-            <div id="blueprint-printable-area" className="bg-white p-6 rounded-lg shadow-lg">
+            <div id="blueprint-printable-area" className="bg-white p-6 rounded-lg shadow-lg min-w-[1024px] inline-block">
                 <h2 className="text-3xl font-bold text-center mb-8">{journey.title}</h2>
                 <div className="grid grid-cols-[180px,1fr] gap-x-4">
                     {/* Lane Headers */}
@@ -144,12 +200,27 @@ const BlueprintView: React.FC<{ journey: JourneyData, onClose: () => void }> = (
     );
 };
 
+const LoadingOverlay: React.FC<{ message: string }> = ({ message }) => (
+    <div className="fixed inset-0 bg-black/60 backdrop-blur-sm z-[200] flex flex-col items-center justify-center text-white">
+        <div className="animate-spin rounded-full h-12 w-12 border-4 border-white/20 border-t-white mb-4"></div>
+        <div className="text-xl font-medium">{message}</div>
+        <div className="text-sm text-gray-300 mt-2">Isso pode levar alguns instantes...</div>
+    </div>
+);
+
+type AppView = 'landing' | 'home' | 'editor';
+
 const App: React.FC = () => {
+  const [currentView, setCurrentView] = useState<AppView>('landing');
+  const [projects, setProjects] = useState<ProjectSummary[]>(mockProjects);
   const [journey, setJourney] = useState<JourneyData>(initialData);
   const [activeModal, setActiveModal] = useState<ModalType>(null);
   const [editingCardData, setEditingCardData] = useState<{ card: CardData, stageId: string } | null>(null);
-  const [deleteTarget, setDeleteTarget] = useState<{type: 'stage' | 'card', id: string, message: string} | null>(null);
+  const [deleteTarget, setDeleteTarget] = useState<{type: 'stage' | 'card' | 'project' | 'trash-all', id: string, message: string} | null>(null);
+  const [sharingProjectId, setSharingProjectId] = useState<string | null>(null);
   const [showBlueprint, setShowBlueprint] = useState(false);
+  const [isGeneratingReport, setIsGeneratingReport] = useState(false);
+  const [isLoginModalOpen, setIsLoginModalOpen] = useState(false);
   const { showNotification } = useNotification();
 
   const [aiActionState, setAiActionState] = useState<{
@@ -176,7 +247,117 @@ const App: React.FC = () => {
     showTouchpoints: true,
     showMedia: true,
     showBlueprintLane: true,
+    showObservations: true,
   });
+  
+  const handleLoginSuccess = () => {
+    setIsLoginModalOpen(false);
+    setCurrentView('home');
+    // Notification removed as requested
+  };
+  
+  const handleLogout = () => {
+      setCurrentView('landing');
+      setIsLoginModalOpen(false);
+  };
+
+  const handleSelectProject = (projectId: string) => {
+    // In a real app, this would fetch the project data. 
+    // Here we just use the initialData if id matches, otherwise create a blank one for demo
+    const selectedProject = projects.find(p => p.id === projectId);
+    
+    if (projectId === initialData.id) {
+        setJourney(initialData);
+    } else {
+        // Create dummy data for other projects for visualization
+        setJourney({
+            id: projectId,
+            title: selectedProject?.title || `Projeto ${projectId}`,
+            stages: [
+                { id: 's1', title: 'Início', cardIds: [], color: '#4A90E2' }
+            ],
+            cards: {}
+        });
+    }
+    setCurrentView('editor');
+  };
+
+  const handleCreateProject = () => {
+    const newId = `proj-${Date.now()}`;
+    const newTitle = 'Nova Jornada do Cliente';
+    
+    // Create new project summary
+    const newProject: ProjectSummary = {
+        id: newId,
+        title: newTitle,
+        lastEdited: 'Agora mesmo',
+        thumbnailGradient: 'from-gray-700 to-gray-600',
+    };
+    
+    setProjects(prev => [newProject, ...prev]);
+
+    // Set as active journey
+    setJourney({
+        id: newId,
+        title: newTitle,
+        stages: [
+            { id: 's1', title: 'Etapa 1', cardIds: [], color: '#4A90E2' }
+        ],
+        cards: {}
+    });
+    
+    setCurrentView('editor');
+  };
+  
+  const handleRequestDeleteProject = (projectId: string) => {
+      const project = projects.find(p => p.id === projectId);
+      if (!project) return;
+      
+      setDeleteTarget({
+          type: 'project',
+          id: projectId,
+          message: `Você tem certeza que quer excluir o projeto "${project.title}"?`
+      });
+      setActiveModal('CONFIRM_DELETE');
+  }
+  
+  const handleRestoreProject = (projectId: string) => {
+      setProjects(prev => prev.map(p => 
+          p.id === projectId 
+            ? { ...p, isDeleted: false, deletedAt: undefined, deletedBy: undefined } 
+            : p
+      ));
+      showNotification('Projeto restaurado com sucesso!');
+  };
+
+  const handleRequestEmptyTrash = () => {
+      setDeleteTarget({
+          type: 'trash-all',
+          id: 'all',
+          message: 'Você tem certeza que deseja deletar estes arquivos permanentemente? Após essa ação, não será possível restaurá-los.'
+      });
+      setActiveModal('CONFIRM_DELETE');
+  }
+
+  const handleOpenShareModal = (projectId?: string) => {
+      if (!projectId) return;
+      setSharingProjectId(projectId);
+      setActiveModal('SHARE_PROJECT');
+  };
+
+  const handleSaveShareConfig = (config: ShareConfig) => {
+      if (!sharingProjectId) return;
+      
+      setProjects(prev => prev.map(p => 
+          p.id === sharingProjectId ? { ...p, shareConfig: config } : p
+      ));
+      
+      // Removed notification and close modal to keep user in modal context
+  };
+
+  const handleBackToHome = () => {
+    setCurrentView('home');
+  };
 
   const handleOpenModal = (modal: ModalType, cardId?: string, stageId?: string) => {
     setActiveModal(modal);
@@ -197,11 +378,17 @@ const App: React.FC = () => {
     setActiveModal(null);
     setEditingCardData(null);
     setDeleteTarget(null);
+    setSharingProjectId(null);
     setAiActionState({ isLoading: false, target: null, targetType: null, parentStage: undefined, actionType: null, result: null });
   };
   
   const handleUpdateJourneyTitle = (newTitle: string) => {
     setJourney(prev => ({ ...prev, title: newTitle }));
+    
+    // Update the project list as well if we are editing an existing project
+    setProjects(prev => prev.map(p => 
+        p.id === journey.id ? { ...p, title: newTitle, lastEdited: 'Agora mesmo' } : p
+    ));
   };
 
   const handleAddStage = (stageTitle: string) => {
@@ -293,6 +480,23 @@ const App: React.FC = () => {
             return { ...prev, stages: newStages, cards: newCards };
         });
         showNotification('Ação excluída com sucesso!');
+    } else if (deleteTarget.type === 'project') {
+        // Soft delete for project
+        setProjects(prev => prev.map(p => 
+            p.id === deleteTarget.id 
+            ? { 
+                ...p, 
+                isDeleted: true, 
+                deletedAt: new Date().toLocaleDateString('pt-BR'), 
+                deletedBy: 'Você' 
+              } 
+            : p
+        ));
+        showNotification('Projeto movido para a lixeira.');
+    } else if (deleteTarget.type === 'trash-all') {
+        // Permanently delete all items in trash
+        setProjects(prev => prev.filter(p => !p.isDeleted));
+        showNotification('Lixeira esvaziada com sucesso!');
     }
     handleCloseModal();
   };
@@ -372,6 +576,20 @@ const App: React.FC = () => {
 
     if (!card || !stage) return;
 
+    // Persist/Retrieve logic for Insight
+    if (actionType === 'insight' && card.insight) {
+        setActiveModal('AI_ACTION');
+        setAiActionState({
+            target: card,
+            targetType: 'card',
+            parentStage: stage,
+            actionType,
+            isLoading: false,
+            result: card.insight,
+        });
+        return;
+    }
+
     setActiveModal('AI_ACTION');
     setAiActionState({
       target: card,
@@ -385,6 +603,16 @@ const App: React.FC = () => {
     let result: any = null;
     if (actionType === 'insight') {
         result = await getCardInsight(card, stage);
+        // Save insight persistence
+        if (result) {
+            setJourney(prev => ({
+                ...prev,
+                cards: {
+                    ...prev.cards,
+                    [card.id]: { ...prev.cards[card.id], insight: result }
+                }
+            }));
+        }
     } else if (actionType === 'enhance') {
         result = await enhanceCardInfo(card, journey);
     } else if (actionType === 'compare') {
@@ -397,6 +625,20 @@ const App: React.FC = () => {
   const handleOpenStageAiAction = async (stageId: string, actionType: AiActionType) => {
     const stage = journey.stages.find(s => s.id === stageId);
     if (!stage) return;
+
+    // Persist/Retrieve logic for Insight
+    if (actionType === 'insight' && stage.insight) {
+        setActiveModal('AI_ACTION');
+        setAiActionState({
+            target: stage,
+            targetType: 'stage',
+            actionType,
+            isLoading: false,
+            result: stage.insight,
+            parentStage: undefined,
+        });
+        return;
+    }
 
     setActiveModal('AI_ACTION');
     setAiActionState({
@@ -412,6 +654,15 @@ const App: React.FC = () => {
     if (actionType === 'insight') {
       const cards = stage.cardIds.map(id => journey.cards[id]);
       result = await getStageInsight(stage, cards);
+      
+      // Save insight persistence
+      if (result) {
+          setJourney(prev => ({
+              ...prev,
+              stages: prev.stages.map(s => s.id === stageId ? { ...s, insight: result } : s)
+          }));
+      }
+
     } else if (actionType === 'enhance') {
       result = await enhanceStageInfo(stage, journey);
     } else if (actionType === 'compare') {
@@ -419,6 +670,63 @@ const App: React.FC = () => {
     }
 
     setAiActionState(prev => ({ ...prev, isLoading: false, result }));
+  };
+  
+  const handleRegenerateAiAction = async () => {
+      const { target, targetType, parentStage, actionType } = aiActionState;
+      if (!target || !targetType || actionType !== 'insight') return;
+
+      setAiActionState(prev => ({ ...prev, isLoading: true }));
+      let result: any = null;
+
+      if (targetType === 'card' && parentStage) {
+          result = await getCardInsight(target as CardData, parentStage);
+          if (result) {
+              setJourney(prev => ({
+                  ...prev,
+                  cards: {
+                      ...prev.cards,
+                      [target.id]: { ...prev.cards[target.id], insight: result }
+                  }
+              }));
+          }
+      } else if (targetType === 'stage') {
+          const stage = target as StageData;
+          const cards = stage.cardIds.map(id => journey.cards[id]);
+          result = await getStageInsight(stage, cards);
+          if (result) {
+              setJourney(prev => ({
+                  ...prev,
+                  stages: prev.stages.map(s => s.id === stage.id ? { ...s, insight: result } : s)
+              }));
+          }
+      }
+
+      setAiActionState(prev => ({ ...prev, isLoading: false, result }));
+  };
+
+  const handleSaveInsight = (newInsightText: string) => {
+    const { target, targetType } = aiActionState;
+    if (!target || !targetType || aiActionState.actionType !== 'insight') return;
+
+    if (targetType === 'card') {
+      setJourney(prev => ({
+        ...prev,
+        cards: {
+          ...prev.cards,
+          [target.id]: { ...prev.cards[target.id], insight: newInsightText }
+        }
+      }));
+    } else if (targetType === 'stage') {
+      setJourney(prev => ({
+        ...prev,
+        stages: prev.stages.map(s => s.id === target.id ? { ...s, insight: newInsightText } : s)
+      }));
+    }
+
+    // Update the local modal state so it reflects the change immediately
+    setAiActionState(prev => ({ ...prev, result: newInsightText }));
+    showNotification('Insight atualizado com sucesso!');
   };
 
   const handleApplyCardEnhancement = (enhancements: any) => {
@@ -491,10 +799,130 @@ const App: React.FC = () => {
     }
   };
 
+  const handleGeneratePdfReport = async () => {
+    setIsGeneratingReport(true);
+    handleCloseModal();
+
+    try {
+        // Create a timeout promise
+        const timeout = new Promise<null>((_, reject) => {
+            setTimeout(() => reject(new Error("Timeout")), 180000); // 180s timeout
+        });
+
+        // Race the generation against the timeout
+        const reportData = await Promise.race([
+            generateJourneyReport(journey),
+            timeout
+        ]);
+
+        if (!reportData) {
+            throw new Error("Falha ao gerar dados");
+        }
+
+        const doc = new jsPDF();
+        const pageWidth = doc.internal.pageSize.getWidth();
+        const pageHeight = doc.internal.pageSize.getHeight();
+        const margin = 20;
+        let y = margin;
+        
+        const checkPageBreak = (spaceNeeded: number) => {
+            if (y + spaceNeeded > pageHeight - margin) {
+                doc.addPage();
+                y = margin;
+            }
+        };
+
+        // 1. Header
+        doc.setFont("helvetica", "bold");
+        doc.setFontSize(22);
+        doc.text(reportData.header.title || journey.title, margin, y);
+        y += 12;
+
+        doc.setFont("helvetica", "normal");
+        doc.setFontSize(12);
+        const splitDescription = doc.splitTextToSize(reportData.header.description || '', pageWidth - (margin * 2));
+        doc.text(splitDescription, margin, y);
+        y += (splitDescription.length * 6) + 15;
+
+        // 2. Stages
+        if (reportData.stages) {
+            reportData.stages.forEach((stage: any) => {
+                checkPageBreak(40);
+
+                // Stage Title
+                doc.setFont("helvetica", "bold");
+                doc.setFontSize(16);
+                doc.setTextColor(74, 144, 226); // Blue color for stage
+                doc.text(stage.name, margin, y);
+                y += 8;
+
+                // Stage Interpretation
+                doc.setFont("helvetica", "italic");
+                doc.setFontSize(11);
+                doc.setTextColor(80, 80, 80);
+                const splitStageInterp = doc.splitTextToSize(stage.interpretation || '', pageWidth - (margin * 2));
+                doc.text(splitStageInterp, margin, y);
+                y += (splitStageInterp.length * 6) + 10;
+                
+                // Actions
+                if (stage.actions) {
+                    stage.actions.forEach((action: any) => {
+                        checkPageBreak(50);
+                        
+                        // Action Box Background (simulated with line)
+                        doc.setDrawColor(220, 220, 220);
+                        doc.line(margin, y - 2, pageWidth - margin, y - 2);
+                        y += 5;
+
+                        // Action Name
+                        doc.setFont("helvetica", "bold");
+                        doc.setFontSize(12);
+                        doc.setTextColor(0, 0, 0);
+                        doc.text(`• ${action.name}`, margin + 5, y);
+                        y += 6;
+
+                        // Action Description
+                        doc.setFont("helvetica", "normal");
+                        doc.setFontSize(10);
+                        const splitActionDesc = doc.splitTextToSize(action.description || '', pageWidth - (margin * 2) - 10);
+                        doc.text(splitActionDesc, margin + 5, y);
+                        y += (splitActionDesc.length * 5) + 4;
+
+                        // Insight
+                        if (action.insight) {
+                            doc.setFont("helvetica", "italic");
+                            doc.setTextColor(100, 100, 100); // Grey for insight
+                            doc.setFontSize(9);
+                            const insightText = `Insight: ${action.insight}`;
+                            const splitInsight = doc.splitTextToSize(insightText, pageWidth - (margin * 2) - 10);
+                            doc.text(splitInsight, margin + 5, y);
+                            y += (splitInsight.length * 5) + 4;
+                        }
+                        
+                        y += 4; // Spacing between actions
+                    });
+                }
+                y += 10; // Spacing between stages
+            });
+        }
+
+        doc.save(`${journey.title.replace(/\s+/g, '_')}_Relatorio_AI.pdf`);
+        showNotification('Relatório PDF gerado com sucesso!');
+
+    } catch (error) {
+        console.error("Erro na geração do relatório:", error);
+        alert("Ocorreu um erro ao gerar o relatório ou o tempo limite foi excedido. Tente novamente.");
+    } finally {
+        setIsGeneratingReport(false);
+    }
+  };
+
   const handleExport = (format: string) => {
-    if (format === 'pdf' || format === 'png') {
+    if (format === 'png') {
       setShowBlueprint(true);
       handleCloseModal();
+    } else if (format === 'pdf') {
+        handleGeneratePdfReport();
     } else {
       alert(`Exportando como ${format}...`);
     }
@@ -510,87 +938,140 @@ const App: React.FC = () => {
   if (aiActionState.actionType && aiActionState.target) {
     aiActionModalTitle = `${aiActionTitles[aiActionState.actionType]} para: "${aiActionState.target.title}"`;
   }
+
+  // Render Logic
+  if (currentView === 'landing') {
+      return (
+        <>
+          <LandingPage onLoginClick={() => setIsLoginModalOpen(true)} />
+          <LoginModal 
+            isOpen={isLoginModalOpen} 
+            onClose={() => setIsLoginModalOpen(false)}
+            onLoginSuccess={handleLoginSuccess}
+          />
+        </>
+      );
+  }
   
   return (
     <>
-      <div className="flex flex-col h-screen font-sans text-gray-900 dark:text-gray-100 bg-gray-100 dark:bg-gray-900">
-        <Header
-          journeyTitle={journey.title}
-          onUpdateTitle={handleUpdateJourneyTitle}
-          onOpenModal={handleOpenModal}
+      {currentView === 'home' ? (
+        <Home 
+            projects={projects}
+            onSelectProject={handleSelectProject} 
+            onCreateProject={handleCreateProject}
+            onDeleteProject={handleRequestDeleteProject}
+            onShareProject={handleOpenShareModal}
+            onRestoreProject={handleRestoreProject}
+            onEmptyTrash={handleRequestEmptyTrash}
+            onLogout={handleLogout}
         />
-        <main className="flex-1 overflow-x-auto p-6">
-          <JourneyTimeline 
-            journey={journey}
-            onOpenModal={handleOpenModal}
-            onCardDragEnd={handleCardDragEnd}
-            onStageDragEnd={handleStageDragEnd}
-            onDeleteStage={handleDeleteStage}
-            onDeleteCard={handleDeleteCard}
-            cardConfig={cardConfig}
-            onOpenCardAiAction={handleOpenCardAiAction}
-            onOpenStageAiAction={handleOpenStageAiAction}
-            />
-        </main>
+      ) : (
+        <div className="flex flex-col h-screen font-sans text-gray-900 dark:text-gray-100 bg-gray-50 dark:bg-gray-900 relative overflow-hidden">
+            {/* Infinite Canvas Dot Pattern Background */}
+             <div className="absolute inset-0 z-0 pointer-events-none opacity-40 dark:opacity-20" 
+                style={{
+                    backgroundImage: 'radial-gradient(#94a3b8 1px, transparent 1px)',
+                    backgroundSize: '24px 24px'
+                }}>
+            </div>
 
-        {activeModal === 'CREATE_STAGE' && (
-          <CreateStageModal
+            <div className="relative z-10 flex flex-col h-full">
+                <Header
+                    journeyTitle={journey.title}
+                    onUpdateTitle={handleUpdateJourneyTitle}
+                    onOpenModal={handleOpenModal}
+                    onBackToHome={handleBackToHome}
+                    onShare={() => handleOpenShareModal(journey.id)}
+                />
+                <main className="flex-1 overflow-x-auto p-6">
+                <JourneyTimeline 
+                    journey={journey}
+                    onOpenModal={handleOpenModal}
+                    onCardDragEnd={handleCardDragEnd}
+                    onStageDragEnd={handleStageDragEnd}
+                    onDeleteStage={handleDeleteStage}
+                    onDeleteCard={handleDeleteCard}
+                    cardConfig={cardConfig}
+                    onOpenCardAiAction={handleOpenCardAiAction}
+                    onOpenStageAiAction={handleOpenStageAiAction}
+                    />
+                </main>
+            </div>
+        </div>
+      )}
+
+      {isGeneratingReport && <LoadingOverlay message="Gerando relatório de Design..." />}
+
+      {activeModal === 'CREATE_STAGE' && (
+        <CreateStageModal
+          isOpen={true}
+          onClose={handleCloseModal}
+          onSave={handleAddStage}
+          onSaveWithSuggestions={handleAddStageWithSuggestedCards}
+          journey={journey}
+        />
+      )}
+      {activeModal === 'EDIT_CARD' && editingCardData && (
+        <EditCardModal
+          isOpen={true}
+          onClose={handleCloseModal}
+          onSave={handleSaveCard}
+          onDelete={handleDeleteCard}
+          cardData={editingCardData.card}
+          stageId={editingCardData.stageId}
+          journey={journey}
+        />
+      )}
+      {activeModal === 'CONFIG_CARDS' && (
+        <CardConfigModal
+          isOpen={true}
+          onClose={handleCloseModal}
+          config={cardConfig}
+          onSave={setCardConfig}
+          journeyTitle={journey.title}
+        />
+      )}
+      {activeModal === 'EXPORT' && (
+        <ExportModal 
+          isOpen={true} 
+          onClose={handleCloseModal}
+          onExport={handleExport}
+        />
+      )}
+      {activeModal === 'CONFIRM_DELETE' && deleteTarget && (
+        <ConfirmationModal
             isOpen={true}
             onClose={handleCloseModal}
-            onSave={handleAddStage}
-            onSaveWithSuggestions={handleAddStageWithSuggestedCards}
-            journey={journey}
-          />
-        )}
-        {activeModal === 'EDIT_CARD' && editingCardData && (
-          <EditCardModal
+            onConfirm={handleConfirmDelete}
+            title="Confirmar Exclusão"
+            message={deleteTarget.message}
+        />
+      )}
+      {activeModal === 'AI_ACTION' && aiActionState.target && aiActionState.actionType && (
+        <AiActionModal
             isOpen={true}
             onClose={handleCloseModal}
-            onSave={handleSaveCard}
-            onDelete={handleDeleteCard}
-            cardData={editingCardData.card}
-            stageId={editingCardData.stageId}
-            journey={journey}
-          />
-        )}
-        {activeModal === 'CONFIG_CARDS' && (
-          <CardConfigModal
+            isLoading={aiActionState.isLoading}
+            result={aiActionState.result}
+            title={aiActionModalTitle}
+            actionType={aiActionState.actionType}
+            targetType={aiActionState.targetType}
+            onApplyEnhancement={handleApplyEnhancement}
+            onRegenerate={handleRegenerateAiAction}
+            onSaveInsight={handleSaveInsight}
+        />
+      )}
+      {activeModal === 'SHARE_PROJECT' && sharingProjectId && (
+          <ShareModal
             isOpen={true}
             onClose={handleCloseModal}
-            config={cardConfig}
-            onSave={setCardConfig}
-            journeyTitle={journey.title}
+            projectTitle={projects.find(p => p.id === sharingProjectId)?.title || 'Projeto'}
+            currentConfig={projects.find(p => p.id === sharingProjectId)?.shareConfig}
+            onSave={handleSaveShareConfig}
           />
-        )}
-        {activeModal === 'EXPORT' && (
-          <ExportModal 
-            isOpen={true} 
-            onClose={handleCloseModal}
-            onExport={handleExport}
-          />
-        )}
-        {activeModal === 'CONFIRM_DELETE' && deleteTarget && (
-          <ConfirmationModal
-              isOpen={true}
-              onClose={handleCloseModal}
-              onConfirm={handleConfirmDelete}
-              title="Confirmar Exclusão"
-              message={deleteTarget.message}
-          />
-        )}
-        {activeModal === 'AI_ACTION' && aiActionState.target && aiActionState.actionType && (
-          <AiActionModal
-              isOpen={true}
-              onClose={handleCloseModal}
-              isLoading={aiActionState.isLoading}
-              result={aiActionState.result}
-              title={aiActionModalTitle}
-              actionType={aiActionState.actionType}
-              targetType={aiActionState.targetType}
-              onApplyEnhancement={handleApplyEnhancement}
-          />
-        )}
-      </div>
+      )}
+      
       {showBlueprint && <BlueprintView journey={journey} onClose={() => setShowBlueprint(false)} />}
     </>
   );

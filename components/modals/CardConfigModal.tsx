@@ -1,4 +1,5 @@
 
+
 import React, { useState, useEffect } from 'react';
 import Modal from '../ui/Modal';
 import { CardConfig } from '../../types';
@@ -74,6 +75,12 @@ const CardConfigModal: React.FC<CardConfigModalProps> = ({ isOpen, onClose, conf
           description="Exibe o emoji de sentimento"
           enabled={currentConfig.showSentiment}
           setEnabled={(e) => setCurrentConfig(prev => ({ ...prev, showSentiment: e }))}
+        />
+        <ToggleSwitch
+            label="Observações / Entrevistas"
+            description="Exibe comentários e citações de usuários"
+            enabled={currentConfig.showObservations}
+            setEnabled={(e) => setCurrentConfig(prev => ({ ...prev, showObservations: e }))}
         />
         <ToggleSwitch
           label="Mídia (Imagens/Vídeos)"

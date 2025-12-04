@@ -1,5 +1,5 @@
-import React, { useState, useCallback } from 'react';
-import { JourneyData, CardData, StageData, ModalType, CardConfig, AiActionType, ProjectSummary, ShareConfig } from './types';
+import React, { useState, useCallback, useMemo } from 'react';
+import { JourneyData, CardData, StageData, ModalType, CardConfig, AiActionType, ProjectSummary, ShareConfig, User, InvitedUser } from './types';
 import Header from './components/Header';
 import JourneyTimeline from './components/JourneyTimeline';
 import CreateStageModal from './components/modals/CreateStageModal';
@@ -10,6 +10,7 @@ import ConfirmationModal from './components/modals/ConfirmationModal';
 import AiActionModal from './components/modals/AiActionModal';
 import ShareModal from './components/modals/ShareModal';
 import LoginModal from './components/modals/LoginModal';
+import SignupModal from './components/modals/SignupModal';
 import Home from './components/Home';
 import LandingPage from './components/LandingPage';
 import { getStageInsight, enhanceStageInfo, compareStageData, getCardInsight, enhanceCardInfo, compareCardData, generateJourneyReport } from './services/geminiService';
@@ -42,14 +43,23 @@ const initialData: JourneyData = {
   },
 };
 
+const adminUser: User = {
+    id: 'admin-user',
+    firstName: 'Admin',
+    lastName: 'User',
+    email: 'admin',
+    password: 'admin'
+};
+
 const mockProjects: ProjectSummary[] = [
-  { id: '1', title: 'Jornada do Cliente X - Onboarding', lastEdited: 'Editado há 4 dias', thumbnailGradient: 'from-blue-500 to-cyan-400' },
-  { id: '2', title: 'Fluxo de Suporte Técnico', lastEdited: 'Editado há 2 horas', thumbnailGradient: 'from-purple-500 to-pink-500' },
-  { id: '3', title: 'Checkout E-commerce', lastEdited: 'Importado há 15 dias', thumbnailGradient: 'from-orange-400 to-red-500', 
-    shareConfig: { accessLevel: 'public', permission: 'viewer', passwordProtected: false, invitedEmails: ['alex@example.com'] } },
-  { id: '4', title: 'Renovação de Contrato', lastEdited: 'Editado há 1 semana', thumbnailGradient: 'from-emerald-400 to-teal-500' },
-  { id: '5', title: 'Pesquisa de Satisfação', lastEdited: 'Editado ontem', thumbnailGradient: 'from-indigo-500 to-blue-600', 
-    shareConfig: { accessLevel: 'restricted', permission: 'editor', passwordProtected: true, invitedEmails: ['sarah@example.com', 'team@example.com'] } },
+  { id: '1', ownerId: 'admin-user', title: 'Jornada do Cliente X - Onboarding', lastEdited: 'Editado há 4 dias', thumbnailGradient: 'from-blue-500 to-cyan-400' },
+  { id: '2', ownerId: 'admin-user', title: 'Fluxo de Suporte Técnico', lastEdited: 'Editado há 2 horas', thumbnailGradient: 'from-purple-500 to-pink-500' },
+  { id: '3', ownerId: 'admin-user', title: 'Checkout E-commerce', lastEdited: 'Importado há 15 dias', thumbnailGradient: 'from-orange-400 to-red-500', 
+    shareConfig: { accessLevel: 'public', permission: 'viewer', passwordProtected: false, invitedEmails: [{ email: 'alex@example.com', role: 'viewer' }] } },
+  { id: '4', ownerId: 'admin-user', title: 'Renovação de Contrato', lastEdited: 'Editado há 1 semana', thumbnailGradient: 'from-emerald-400 to-teal-500' },
+  { id: '5', ownerId: 'admin-user', title: 'Pesquisa de Satisfação', lastEdited: 'Editado ontem', thumbnailGradient: 'from-indigo-500 to-blue-600', 
+    shareConfig: { accessLevel: 'restricted', permission: 'editor', passwordProtected: true, invitedEmails: [{ email: 'sarah@example.com', role: 'editor' }, { email: 'team@example.com', role: 'viewer' }] } },
+  { id: '6', ownerId: 'admin-user', title: 'Projeto Deletado Exemplo', lastEdited: 'Excluído há 1 dia', thumbnailGradient: 'from-gray-500 to-gray-700', isDeleted: true, deletedAt: '2024-05-20', deletedBy: 'Admin User' }
 ];
 
 const BlueprintView: React.FC<{ journey: JourneyData, onClose: () => void }> = ({ journey, onClose }) => {
@@ -212,6 +222,11 @@ type AppView = 'landing' | 'home' | 'editor';
 
 const App: React.FC = () => {
   const [currentView, setCurrentView] = useState<AppView>('landing');
+  
+  // Auth & User Management
+  const [users, setUsers] = useState<User[]>([adminUser]);
+  const [currentUser, setCurrentUser] = useState<User | null>(null);
+
   const [projects, setProjects] = useState<ProjectSummary[]>(mockProjects);
   const [journey, setJourney] = useState<JourneyData>(initialData);
   const [activeModal, setActiveModal] = useState<ModalType>(null);
@@ -221,6 +236,7 @@ const App: React.FC = () => {
   const [showBlueprint, setShowBlueprint] = useState(false);
   const [isGeneratingReport, setIsGeneratingReport] = useState(false);
   const [isLoginModalOpen, setIsLoginModalOpen] = useState(false);
+  const [isSignupModalOpen, setIsSignupModalOpen] = useState(false);
   const { showNotification } = useNotification();
 
   const [aiActionState, setAiActionState] = useState<{
@@ -250,31 +266,84 @@ const App: React.FC = () => {
     showObservations: true,
   });
   
-  const handleLoginSuccess = () => {
-    setIsLoginModalOpen(false);
-    setCurrentView('home');
-    // Notification removed as requested
+  // Filter projects for the current user
+  const currentUserProjects = useMemo(() => {
+    if (!currentUser) return [];
+    // Show projects owned by user OR shared with user
+    return projects.filter(p => 
+        p.ownerId === currentUser.id || 
+        (p.shareConfig?.invitedEmails?.some(invite => invite.email === currentUser.email))
+    );
+  }, [projects, currentUser]);
+
+  const getProjectPermission = useCallback((projectId: string): 'owner' | 'editor' | 'viewer' => {
+      const project = projects.find(p => p.id === projectId);
+      if (!project) return 'viewer';
+
+      if (currentUser && project.ownerId === currentUser.id) return 'owner';
+      
+      // Check specific invites
+      if (currentUser && project.shareConfig?.invitedEmails) {
+          const invite = project.shareConfig.invitedEmails.find(i => i.email === currentUser.email);
+          if (invite) return invite.role;
+      }
+
+      // Check public access
+      if (project.shareConfig?.accessLevel === 'public') {
+          return project.shareConfig.permission;
+      }
+
+      return 'viewer'; // Default fallback, though typically shouldn't access if restricted
+  }, [projects, currentUser]);
+
+  const isReadOnly = useMemo(() => {
+      if (currentView !== 'editor') return false;
+      const permission = getProjectPermission(journey.id || '');
+      return permission === 'viewer';
+  }, [currentView, journey.id, getProjectPermission]);
+
+
+  const handleLogin = (email: string, password: string): boolean => {
+      const user = users.find(u => u.email === email && u.password === password);
+      if (user) {
+          setCurrentUser(user);
+          setIsLoginModalOpen(false);
+          setCurrentView('home');
+          return true;
+      }
+      return false;
+  };
+
+  const handleSignup = (userData: User) => {
+      const newUser = { ...userData, id: `user-${Date.now()}` };
+      setUsers(prev => [...prev, newUser]);
+      setCurrentUser(newUser);
+      setIsSignupModalOpen(false);
+      setCurrentView('home');
+      showNotification('Conta criada com sucesso! Bem-vindo ao Symbio.');
   };
   
   const handleLogout = () => {
+      setCurrentUser(null);
       setCurrentView('landing');
       setIsLoginModalOpen(false);
+      setIsSignupModalOpen(false);
   };
 
   const handleSelectProject = (projectId: string) => {
-    // In a real app, this would fetch the project data. 
-    // Here we just use the initialData if id matches, otherwise create a blank one for demo
     const selectedProject = projects.find(p => p.id === projectId);
     
-    if (projectId === initialData.id) {
+    // In a real app, this would fetch data. 
+    // If it's the specific "Onboarding" example and we are admin, show data.
+    if (projectId === initialData.id && currentUser?.id === 'admin-user') {
         setJourney(initialData);
     } else {
-        // Create dummy data for other projects for visualization
+        // Load blank/default for other projects
         setJourney({
             id: projectId,
             title: selectedProject?.title || `Projeto ${projectId}`,
             stages: [
-                { id: 's1', title: 'Início', cardIds: [], color: '#4A90E2' }
+                { id: `s-${Date.now()}`, title: 'Início', cardIds: [], color: '#4A90E2' }
             ],
             cards: {}
         });
@@ -283,12 +352,15 @@ const App: React.FC = () => {
   };
 
   const handleCreateProject = () => {
+    if (!currentUser) return;
+
     const newId = `proj-${Date.now()}`;
     const newTitle = 'Nova Jornada do Cliente';
     
     // Create new project summary
     const newProject: ProjectSummary = {
         id: newId,
+        ownerId: currentUser.id,
         title: newTitle,
         lastEdited: 'Agora mesmo',
         thumbnailGradient: 'from-gray-700 to-gray-600',
@@ -301,7 +373,7 @@ const App: React.FC = () => {
         id: newId,
         title: newTitle,
         stages: [
-            { id: 's1', title: 'Etapa 1', cardIds: [], color: '#4A90E2' }
+            { id: `stage-${Date.now()}`, title: 'Etapa 1', cardIds: [], color: '#4A90E2' }
         ],
         cards: {}
     });
@@ -360,6 +432,10 @@ const App: React.FC = () => {
   };
 
   const handleOpenModal = (modal: ModalType, cardId?: string, stageId?: string) => {
+    if (isReadOnly && modal !== 'EXPORT' && modal !== 'CONFIG_CARDS') {
+        showNotification("Modo somente leitura. Você não pode editar.");
+        return;
+    }
     setActiveModal(modal);
     if (modal === 'EDIT_CARD' && cardId && stageId) {
       const card = journey.cards[cardId];
@@ -383,6 +459,7 @@ const App: React.FC = () => {
   };
   
   const handleUpdateJourneyTitle = (newTitle: string) => {
+    if (isReadOnly) return;
     setJourney(prev => ({ ...prev, title: newTitle }));
     
     // Update the project list as well if we are editing an existing project
@@ -392,6 +469,7 @@ const App: React.FC = () => {
   };
 
   const handleAddStage = (stageTitle: string) => {
+    if (isReadOnly) return;
     const newStage: StageData = {
       id: `stage-${Date.now()}`,
       title: stageTitle,
@@ -407,6 +485,7 @@ const App: React.FC = () => {
   };
 
   const handleAddStageWithSuggestedCards = (stageTitle: string, cardTitles: string[]) => {
+    if (isReadOnly) return;
     const newStage: StageData = {
       id: `stage-${Date.now()}`,
       title: stageTitle,
@@ -436,6 +515,7 @@ const App: React.FC = () => {
   };
   
   const handleDeleteStage = (stageId: string) => {
+    if (isReadOnly) return;
     const stage = journey.stages.find(s => s.id === stageId);
     if (!stage) return;
     setDeleteTarget({
@@ -447,6 +527,7 @@ const App: React.FC = () => {
   };
   
   const handleDeleteCard = (cardId: string) => {
+    if (isReadOnly) return;
     const card = journey.cards[cardId];
     if (!card) return;
     setDeleteTarget({
@@ -488,20 +569,21 @@ const App: React.FC = () => {
                 ...p, 
                 isDeleted: true, 
                 deletedAt: new Date().toLocaleDateString('pt-BR'), 
-                deletedBy: 'Você' 
+                deletedBy: currentUser?.firstName || 'Você' 
               } 
             : p
         ));
         showNotification('Projeto movido para a lixeira.');
     } else if (deleteTarget.type === 'trash-all') {
-        // Permanently delete all items in trash
-        setProjects(prev => prev.filter(p => !p.isDeleted));
+        // Permanently delete all items in trash for current user
+        setProjects(prev => prev.filter(p => !(p.isDeleted && p.ownerId === currentUser?.id)));
         showNotification('Lixeira esvaziada com sucesso!');
     }
     handleCloseModal();
   };
 
   const handleSaveCard = (card: CardData, targetStageId: string) => {
+    if (isReadOnly) return;
     setJourney(prev => {
       const newJourney = { ...prev };
       newJourney.cards = { ...newJourney.cards, [card.id]: card };
@@ -528,6 +610,7 @@ const App: React.FC = () => {
   };
 
   const handleCardDragEnd = useCallback((cardId: string, sourceStageId: string, destStageId: string, destIndex: number) => {
+    if (isReadOnly) return;
     if (!destStageId) return;
 
     setJourney(prev => {
@@ -559,18 +642,20 @@ const App: React.FC = () => {
       }
       return newJourney;
     });
-  }, []);
+  }, [isReadOnly]);
 
   const handleStageDragEnd = useCallback((sourceIndex: number, destIndex: number) => {
+    if (isReadOnly) return;
     setJourney(prev => {
       const newStages = Array.from(prev.stages);
       const [movedStage] = newStages.splice(sourceIndex, 1);
       newStages.splice(destIndex, 0, movedStage);
       return { ...prev, stages: newStages };
     });
-  }, []);
+  }, [isReadOnly]);
 
   const handleOpenCardAiAction = async (cardId: string, actionType: AiActionType) => {
+    if (isReadOnly) return;
     const card = journey.cards[cardId];
     const stage = journey.stages.find(s => s.cardIds.includes(cardId));
 
@@ -623,6 +708,7 @@ const App: React.FC = () => {
   };
 
   const handleOpenStageAiAction = async (stageId: string, actionType: AiActionType) => {
+    if (isReadOnly) return;
     const stage = journey.stages.find(s => s.id === stageId);
     if (!stage) return;
 
@@ -943,11 +1029,23 @@ const App: React.FC = () => {
   if (currentView === 'landing') {
       return (
         <>
-          <LandingPage onLoginClick={() => setIsLoginModalOpen(true)} />
+          <LandingPage 
+            onLoginClick={() => setIsLoginModalOpen(true)} 
+            onSignupClick={() => setIsSignupModalOpen(true)} 
+          />
           <LoginModal 
             isOpen={isLoginModalOpen} 
             onClose={() => setIsLoginModalOpen(false)}
-            onLoginSuccess={handleLoginSuccess}
+            onLogin={handleLogin}
+          />
+          <SignupModal
+            isOpen={isSignupModalOpen}
+            onClose={() => setIsSignupModalOpen(false)}
+            onSignup={handleSignup}
+            onSwitchToLogin={() => {
+                setIsSignupModalOpen(false);
+                setIsLoginModalOpen(true);
+            }}
           />
         </>
       );
@@ -957,7 +1055,7 @@ const App: React.FC = () => {
     <>
       {currentView === 'home' ? (
         <Home 
-            projects={projects}
+            projects={currentUserProjects}
             onSelectProject={handleSelectProject} 
             onCreateProject={handleCreateProject}
             onDeleteProject={handleRequestDeleteProject}
@@ -965,6 +1063,7 @@ const App: React.FC = () => {
             onRestoreProject={handleRestoreProject}
             onEmptyTrash={handleRequestEmptyTrash}
             onLogout={handleLogout}
+            user={currentUser}
         />
       ) : (
         <div className="flex flex-col h-screen font-sans text-gray-900 dark:text-gray-100 bg-gray-50 dark:bg-gray-900 relative overflow-hidden">
@@ -983,6 +1082,7 @@ const App: React.FC = () => {
                     onOpenModal={handleOpenModal}
                     onBackToHome={handleBackToHome}
                     onShare={() => handleOpenShareModal(journey.id)}
+                    isReadOnly={isReadOnly}
                 />
                 <main className="flex-1 overflow-x-auto p-6">
                 <JourneyTimeline 
@@ -995,6 +1095,7 @@ const App: React.FC = () => {
                     cardConfig={cardConfig}
                     onOpenCardAiAction={handleOpenCardAiAction}
                     onOpenStageAiAction={handleOpenStageAiAction}
+                    isReadOnly={isReadOnly}
                     />
                 </main>
             </div>
@@ -1069,6 +1170,7 @@ const App: React.FC = () => {
             projectTitle={projects.find(p => p.id === sharingProjectId)?.title || 'Projeto'}
             currentConfig={projects.find(p => p.id === sharingProjectId)?.shareConfig}
             onSave={handleSaveShareConfig}
+            currentUser={currentUser}
           />
       )}
       

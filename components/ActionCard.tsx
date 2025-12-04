@@ -1,6 +1,7 @@
 
 
 
+
 import React, { useState, useRef, useEffect } from 'react';
 import { CardData, CardConfig, AiActionType } from '../types';
 
@@ -12,6 +13,7 @@ interface ActionCardProps {
   onDragEnd: (e: React.DragEvent) => void;
   onDelete: () => void;
   onOpenCardAiAction: (cardId: string, actionType: AiActionType) => void;
+  isReadOnly?: boolean;
 }
 
 const UserIcon = () => <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="h-4 w-4 text-gray-500 dark:text-gray-400 mt-0.5"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"></path><circle cx="9" cy="7" r="4"></circle></svg>;
@@ -39,7 +41,7 @@ const laneStyles: { [key: string]: { label: string; bg: string; text: string; bo
     'support-process': { label: 'Processo de Suporte', bg: 'bg-purple-100 dark:bg-purple-900/50', text: 'text-purple-800 dark:text-purple-200', border: 'border-purple-300 dark:border-purple-700' },
 };
 
-const ActionCard: React.FC<ActionCardProps> = ({ card, config, onClick, onDragStart, onDragEnd, onDelete, onOpenCardAiAction }) => {
+const ActionCard: React.FC<ActionCardProps> = ({ card, config, onClick, onDragStart, onDragEnd, onDelete, onOpenCardAiAction, isReadOnly }) => {
     const [isMenuOpen, setIsMenuOpen] = useState(false);
     const menuRef = useRef<HTMLDivElement>(null);
 
@@ -69,33 +71,35 @@ const ActionCard: React.FC<ActionCardProps> = ({ card, config, onClick, onDragSt
 
     return (
         <div
-            draggable
-            onClick={onClick}
+            draggable={!isReadOnly}
+            onClick={() => !isReadOnly && onClick()}
             onDragStart={onDragStart}
             onDragEnd={onDragEnd}
-            className="group bg-white dark:bg-gray-800 rounded-xl p-4 shadow-sm hover:shadow-md border border-gray-100 dark:border-gray-700 transition-all cursor-pointer relative"
+            className={`group bg-white dark:bg-gray-800 rounded-xl p-4 shadow-sm hover:shadow-md border border-gray-100 dark:border-gray-700 transition-all relative ${isReadOnly ? 'cursor-default' : 'cursor-pointer'}`}
         >
             <div className="flex justify-between items-start mb-2">
                 <h3 className="font-semibold text-gray-800 dark:text-gray-100 pr-6 leading-tight">{card.title}</h3>
-                <div className="absolute top-3 right-3" ref={menuRef}>
-                     <button 
-                        onClick={handleMenuClick} 
-                        className={`p-1 rounded-full text-gray-400 hover:bg-gray-100 dark:hover:bg-gray-700 transition-opacity ${isMenuOpen ? 'opacity-100' : 'opacity-0 group-hover:opacity-100'}`}
-                    >
-                        <MoreHorizontalIcon />
-                    </button>
-                    {isMenuOpen && (
-                        <div className="absolute right-0 mt-2 w-48 bg-white dark:bg-gray-800 rounded-xl shadow-xl ring-1 ring-black ring-opacity-5 z-10 overflow-hidden">
-                            <div className="py-1">
-                                <a href="#" onClick={(e) => handleActionClick(e, () => onOpenCardAiAction(card.id, 'insight'))} className="flex items-center px-4 py-2 text-sm text-gray-700 dark:text-gray-200 hover:bg-gray-50 dark:hover:bg-gray-700 text-violet-500"><InsightIcon /> <span className="ml-2">Gerar Insight</span></a>
-                                <a href="#" onClick={(e) => handleActionClick(e, () => onOpenCardAiAction(card.id, 'enhance'))} className="flex items-center px-4 py-2 text-sm text-gray-700 dark:text-gray-200 hover:bg-gray-50 dark:hover:bg-gray-700 text-blue-500"><EnhanceIcon /> <span className="ml-2">Aprimorar</span></a>
-                                <a href="#" onClick={(e) => handleActionClick(e, () => onOpenCardAiAction(card.id, 'compare'))} className="flex items-center px-4 py-2 text-sm text-gray-700 dark:text-gray-200 hover:bg-gray-50 dark:hover:bg-gray-700 text-purple-500"><CompareIcon /> <span className="ml-2">Comparar</span></a>
-                                <div className="border-t border-gray-100 dark:border-gray-700 my-1"></div>
-                                <a href="#" onClick={(e) => handleActionClick(e, onDelete)} className="flex items-center px-4 py-2 text-sm text-red-600 dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-900/50"><TrashIcon /> <span className="ml-2">Excluir Ação</span></a>
+                {!isReadOnly && (
+                    <div className="absolute top-3 right-3" ref={menuRef}>
+                        <button 
+                            onClick={handleMenuClick} 
+                            className={`p-1 rounded-full text-gray-400 hover:bg-gray-100 dark:hover:bg-gray-700 transition-opacity ${isMenuOpen ? 'opacity-100' : 'opacity-0 group-hover:opacity-100'}`}
+                        >
+                            <MoreHorizontalIcon />
+                        </button>
+                        {isMenuOpen && (
+                            <div className="absolute right-0 mt-2 w-48 bg-white dark:bg-gray-800 rounded-xl shadow-xl ring-1 ring-black ring-opacity-5 z-10 overflow-hidden">
+                                <div className="py-1">
+                                    <a href="#" onClick={(e) => handleActionClick(e, () => onOpenCardAiAction(card.id, 'insight'))} className="flex items-center px-4 py-2 text-sm text-gray-700 dark:text-gray-200 hover:bg-gray-50 dark:hover:bg-gray-700 text-violet-500"><InsightIcon /> <span className="ml-2">Gerar Insight</span></a>
+                                    <a href="#" onClick={(e) => handleActionClick(e, () => onOpenCardAiAction(card.id, 'enhance'))} className="flex items-center px-4 py-2 text-sm text-gray-700 dark:text-gray-200 hover:bg-gray-50 dark:hover:bg-gray-700 text-blue-500"><EnhanceIcon /> <span className="ml-2">Aprimorar</span></a>
+                                    <a href="#" onClick={(e) => handleActionClick(e, () => onOpenCardAiAction(card.id, 'compare'))} className="flex items-center px-4 py-2 text-sm text-gray-700 dark:text-gray-200 hover:bg-gray-50 dark:hover:bg-gray-700 text-purple-500"><CompareIcon /> <span className="ml-2">Comparar</span></a>
+                                    <div className="border-t border-gray-100 dark:border-gray-700 my-1"></div>
+                                    <a href="#" onClick={(e) => handleActionClick(e, onDelete)} className="flex items-center px-4 py-2 text-sm text-red-600 dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-900/50"><TrashIcon /> <span className="ml-2">Excluir Ação</span></a>
+                                </div>
                             </div>
-                        </div>
-                    )}
-                </div>
+                        )}
+                    </div>
+                )}
             </div>
             
             {config.showBlueprintLane && laneStyle && (

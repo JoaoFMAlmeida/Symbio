@@ -2,6 +2,15 @@
 
 export type SentimentType = 'Positive' | 'Neutral' | 'Negative' | 'Mixed';
 
+export interface User {
+  id: string;
+  firstName: string;
+  lastName: string;
+  email: string;
+  password: string; // In a real app, never store plain text passwords
+  reason?: string;
+}
+
 export interface CardData {
   id: string;
   title: string;
@@ -33,16 +42,22 @@ export interface JourneyData {
   cards: { [key: string]: CardData };
 }
 
+export interface InvitedUser {
+  email: string;
+  role: 'viewer' | 'editor';
+}
+
 export interface ShareConfig {
   accessLevel: 'restricted' | 'public'; // 'Somente convidados' vs 'Qualquer pessoa'
-  permission: 'viewer' | 'editor';
+  permission: 'viewer' | 'editor'; // Default permission for public link
   passwordProtected: boolean;
   password?: string;
-  invitedEmails?: string[]; // List of explicitly invited emails
+  invitedEmails?: InvitedUser[]; // List of explicitly invited emails with roles
 }
 
 export interface ProjectSummary {
   id: string;
+  ownerId: string; // Link project to specific user
   title: string;
   lastEdited: string;
   thumbnailGradient: string; // Placeholder for visual preview

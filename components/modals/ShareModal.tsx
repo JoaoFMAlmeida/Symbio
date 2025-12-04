@@ -1,7 +1,8 @@
 
+
 import React, { useState, useEffect } from 'react';
 import Modal from '../ui/Modal';
-import { ShareConfig } from '../../types';
+import { ShareConfig, User, InvitedUser } from '../../types';
 
 interface ShareModalProps {
   isOpen: boolean;
@@ -9,6 +10,7 @@ interface ShareModalProps {
   projectTitle: string;
   currentConfig?: ShareConfig;
   onSave: (config: ShareConfig) => void;
+  currentUser: User | null;
 }
 
 // Icons
@@ -18,16 +20,17 @@ const GlobeIcon = () => <svg xmlns="http://www.w3.org/2000/svg" width="20" heigh
 const ChevronRight = () => <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><polyline points="9 18 15 12 9 6"></polyline></svg>;
 const UserIcon = () => <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"></path><circle cx="12" cy="7" r="4"></circle></svg>;
 
-const ShareModal: React.FC<ShareModalProps> = ({ isOpen, onClose, projectTitle, currentConfig, onSave }) => {
+const ShareModal: React.FC<ShareModalProps> = ({ isOpen, onClose, projectTitle, currentConfig, onSave, currentUser }) => {
   const [view, setView] = useState<'main' | 'settings'>('main');
   const [email, setEmail] = useState('');
+  const [inviteRole, setInviteRole] = useState<'viewer' | 'editor'>('viewer');
   
   // State for config
   const [accessLevel, setAccessLevel] = useState<'restricted' | 'public'>('restricted');
   const [permission, setPermission] = useState<'viewer' | 'editor'>('viewer');
   const [passwordProtected, setPasswordProtected] = useState(false);
   const [password, setPassword] = useState('');
-  const [invitedEmails, setInvitedEmails] = useState<string[]>([]);
+  const [invitedEmails, setInvitedEmails] = useState<InvitedUser[]>([]);
 
   // Initialize state from currentConfig
   useEffect(() => {
@@ -52,9 +55,39 @@ const ShareModal: React.FC<ShareModalProps> = ({ isOpen, onClose, projectTitle, 
 
   const handleInvite = () => {
     if (email.trim()) {
-      setInvitedEmails([...invitedEmails, email.trim()]);
+      const newUser: InvitedUser = { email: email.trim(), role: inviteRole };
+      const updatedInvitedEmails = [...invitedEmails, newUser];
+      
+      // 1. Update local state immediately
+      setInvitedEmails(updatedInvitedEmails);
+      
+      // 2. Prepare full config object to save immediately
+      const newConfig: ShareConfig = {
+        accessLevel, // use current state
+        permission, // use current state
+        passwordProtected, // use current state
+        password: passwordProtected ? password : undefined, // use current state
+        invitedEmails: updatedInvitedEmails
+      };
+
+      // 3. Persist immediately via parent handler
+      onSave(newConfig);
+      
+      // 4. Simulate Email Sending with explicit feedback
+      const link = `https://symbio.app/project/${projectTitle.replace(/\s+/g, '-').toLowerCase()}`;
+      alert(
+        `✉️ E-MAIL ENVIADO COM SUCESSO (SIMULAÇÃO)\n\n` +
+        `Para: ${email}\n` +
+        `Assunto: Convite para colaborar em "${projectTitle}"\n\n` +
+        `---\n` +
+        `Olá,\n\n` +
+        `Você foi convidado para acessar o projeto "${projectTitle}" no Symbio.\n` +
+        `Nível de acesso: ${inviteRole === 'editor' ? 'Editor' : 'Visualizador'}\n\n` +
+        `Acesse pelo link:\n${link}\n` +
+        `---\n`
+      );
+      
       setEmail('');
-      // In a real app, this would send an API request
     }
   };
 
@@ -72,8 +105,12 @@ const ShareModal: React.FC<ShareModalProps> = ({ isOpen, onClose, projectTitle, 
       invitedEmails
     };
     onSave(newConfig);
-    setView('main'); // Go back to main or close? Usually main to verify.
+    setView('main'); 
   };
+
+  const userInitials = currentUser ? (currentUser.firstName[0] + (currentUser.lastName[0] || '')).toUpperCase() : 'EU';
+  const ownerName = currentUser ? `${currentUser.firstName} ${currentUser.lastName} (Você)` : 'Você (Proprietário)';
+  const ownerEmail = currentUser ? currentUser.email : '';
 
   const renderMainView = () => (
     <div className="space-y-6">
@@ -84,9 +121,17 @@ const ShareModal: React.FC<ShareModalProps> = ({ isOpen, onClose, projectTitle, 
             type="email" 
             value={email}
             onChange={(e) => setEmail(e.target.value)}
-            placeholder="Adicionar pessoas, grupos ou e-mails" 
+            placeholder="Adicionar e-mails" 
             className="flex-1 bg-white dark:bg-gray-700 border border-gray-300 dark:border-gray-600 rounded-md px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
           />
+          <select 
+            value={inviteRole}
+            onChange={(e) => setInviteRole(e.target.value as 'viewer' | 'editor')}
+            className="bg-white dark:bg-gray-700 border border-gray-300 dark:border-gray-600 rounded-md px-2 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
+          >
+              <option value="viewer">Visualizar</option>
+              <option value="editor">Editar</option>
+          </select>
           <button 
             onClick={handleInvite}
             disabled={!email.trim()}
@@ -105,28 +150,28 @@ const ShareModal: React.FC<ShareModalProps> = ({ isOpen, onClose, projectTitle, 
         <div className="flex items-center justify-between">
           <div className="flex items-center gap-3">
             <div className="w-8 h-8 rounded-full bg-blue-100 dark:bg-blue-900 flex items-center justify-center text-blue-600 dark:text-blue-300">
-               <span className="font-bold text-xs">EU</span>
+               <span className="font-bold text-xs">{userInitials}</span>
             </div>
             <div>
-              <div className="text-sm font-medium text-gray-900 dark:text-gray-100">Você (Proprietário)</div>
-              <div className="text-xs text-gray-500">leonardo@symbio.app</div>
+              <div className="text-sm font-medium text-gray-900 dark:text-gray-100">{ownerName}</div>
+              <div className="text-xs text-gray-500">{ownerEmail}</div>
             </div>
           </div>
           <span className="text-xs text-gray-500 italic">Owner</span>
         </div>
 
         {/* Invited People */}
-        {invitedEmails.map((invitedEmail) => (
-             <div key={invitedEmail} className="flex items-center justify-between">
+        {invitedEmails.map((invited, idx) => (
+             <div key={idx} className="flex items-center justify-between">
                 <div className="flex items-center gap-3">
                     <div className="w-8 h-8 rounded-full bg-gray-100 dark:bg-gray-700 flex items-center justify-center text-gray-500">
                         <UserIcon />
                     </div>
                     <div>
-                        <div className="text-sm font-medium text-gray-900 dark:text-gray-100">{invitedEmail}</div>
+                        <div className="text-sm font-medium text-gray-900 dark:text-gray-100">{invited.email}</div>
                     </div>
                 </div>
-                <span className="text-xs text-gray-500">Convidado</span>
+                <span className="text-xs text-gray-500">{invited.role === 'editor' ? 'Editor' : 'Leitor'}</span>
              </div>
         ))}
 
